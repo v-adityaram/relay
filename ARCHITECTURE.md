@@ -1,50 +1,63 @@
 # Relay architecture
 
-This is the architecture of the first implementation, not the proposed future multi-cloud deployment. Five application processes run independently on a single host. The cloud integrations are optional and have not been verified live.
+[Live console](https://relay.vaditya.in/) · [Setup and API examples](README.md)
+
+Relay runs as one Docker Compose project on an AWS Lightsail instance in Mumbai. Five application processes run separately: the gateway, control plane, refund agent, trace worker and evaluation worker. Caddy serves public HTTPS. The processes share a private Redis service and the control plane reads traces from SQLite. On the live instance, the gateway calls Groq directly and reaches Gemini through an authenticated Cloudflare Worker route.
 
 ```mermaid
-flowchart TD
-  Browser --> Edge[Caddy]
-  SDK --> Edge
-  Edge --> Gateway
-  Edge --> Console
-  Console --> Agent
+flowchart LR
+  Client["Browser or SDK"] --> Edge["Caddy · HTTPS"]
+  Edge --> Gateway["FastAPI gateway"]
+  Edge --> Console["Control plane and console"]
+  Console --> Agent["Mock refund agent"]
   Agent --> Gateway
+  Gateway --> Groq
+  Gateway --> Proxy["Cloudflare Worker"]
+  Proxy --> Gemini
+  Gateway --> Redis["Redis · team state, limits and cache"]
   Console --> Redis
-  Gateway --> Redis
-  Gateway --> Providers[Azure, Gemini, Groq]
-  Gateway -. queued events .-> Streams[Redis Streams]
-  Streams --> Writer[Trace worker]
-  Writer --> SQLite
-  Writer -. optional .-> Insights[Application Insights]
+  Gateway -. async trace metadata .-> Stream["Redis Streams"]
+  Stream --> Writer["Trace worker"]
+  Writer --> SQLite["SQLite · WAL"]
   Console --> SQLite
-  Redis --> Evaluator
+  Console --> Jobs["Redis eval queue"]
+  Jobs --> Evaluator["Evaluation worker"]
   Evaluator --> Gateway
 ```
 
-## Request path
+## What happens on a request
 
-Caddy forwards /v1 directly to FastAPI. The console's HTTP proxy serves local development. Authentication hashes a bearer key to find its team. A Redis Lua script atomically enforces per-key rolling RPM. The gateway sanitizes text before cache lookup or upstream invocation. Traces contain metadata only. Topic matching is literal. Chat inputs are restricted to text.
+Caddy checks public API limits before forwarding `/v1` to the gateway. It sets the client address from the incoming connection for the private limiter. The gateway resolves a bearer-key digest to the team, checks per-key RPM and applies the team’s blocked-topic policy and pattern-based PII redaction. Cache lookup and provider calls use the sanitized input. Traces store request metadata such as routing, latency, token counts and cost.
 
-A known deployment or provider is preferred; that preference does not override circuit state or a request-specific outage simulation. Unknown names use price estimates, the last successful latency or manually configured quality scores. An outage header only affects the current request. Five consecutive qualifying upstream failures open a provider for 30 seconds. Redis permits one recovery probe during the probe window. A failed probe reopens the circuit. Successful responses clear the counters. Failure before the first event allows another attempt with jitter or fallback. After content starts, an interrupted stream ends with an error to avoid duplicate tool calls. The agent executes only allowlisted order lookup arguments. Refund issuance requires explicit confirmation and uses SET NX by team and order.
+Relay reserves a conservative number of tokens and estimated micro-INR in Redis before each upstream attempt. Redis checks the team limits and the shared UTC-day spend limit atomically. Provider-reported token counts replace the reservation when usage is available. An interrupted attempt can leave an estimate that needs reconciliation. The rupee figure uses configured rates and may differ from the provider invoice.
 
-Before each provider attempt another Lua script reserves a conservative input byte estimate plus a completion cap and updates both team and UTC-day currency limits. Monetary units are micro-INR. The actual usage replaces the reservation when returned. Lost usage retains the reservation and marks it estimated. Process failure between reserve and settlement needs operator reconciliation. Rates are static and omit special provider pricing tiers.
+An eligible cache hit returns from the gateway without a provider call. On a cache miss, a normal SSE response streams through the gateway. Schema-constrained output is buffered for validation and can get one repair attempt. A provider failure before the first stream event can lead to retry or fallback. After streaming starts, Relay ends an interrupted stream with an error to avoid replaying content or tool calls.
 
-## Data model
+## Routing and provider health
 
-On a dedicated host, Caddy is the only published service. It terminates HTTPS, forwards streaming requests immediately, marks API responses as non-cacheable and replaces the client address header before forwarding to the private console. Public evaluation team creation has hourly limits per client IP and across the deployment. The Compose project uses dedicated persistent volumes for TLS state, Redis AOF and the SQLite trace database. The demo uses two deterministic providers and does not need cloud model credentials.
+The public instance uses an ordered fallback chain for automatic requests: Groq GPT-OSS 120B → Groq GPT-OSS 20B → Qwen via Groq → Gemini. An explicit model or provider selection gets first priority. Without the configured Groq alternatives, Relay ranks providers by the team’s policy: estimated cost, last observed successful latency or manually assigned quality score. With the chain enabled, `auto` uses the fixed order. Combining a team policy with the model chain is still an open part of the routing design.
 
-| Store | Records |
-|---|---|
-| Redis with AOF | key digest → team, team → configuration, per-key time windows, per-team spend, daily ceiling, circuit locks, response vectors, prompt lists, active version, eval queue and run history, refund references |
-| Redis Streams | events containing a request ID, team, attempts, timing, usage, monetary amount and outcome |
-| SQLite WAL | traces(id primary key, team, ts, data), index on team and timestamp |
-| Agent process | Two synthetic order definitions. Redis persists approvals and issued references. |
+A Groq 429 places that route on cooldown. Retries for qualifying failures use jitter. After five qualifying failures, the circuit opens for 30 seconds and Relay skips that route. A recovery probe is limited to one in flight. Successful upstream responses clear the failure and probe state. The console labels the provider-level circuit **Routing allowed** or **Temporarily paused**. Individual fallback models have their own route state.
 
-The request handler hands off metadata to a bounded in-process queue without waiting for trace persistence. A publisher forwards to Redis Streams. The trace worker inserts by unique ID, commits and then deletes processed events. A crash before publishing or a full queue can lose traces. Each eval job uses a short-lived team key and distinct system and user messages to bypass semantic caching. A fallback is counted as an evaluation error. Jobs are popped from Redis and need manual requeue after a worker crash.
+`X-Tomato-Chaos: fail-provider=groq` applies only to the request carrying it and skips all Groq routes. The live Gemini route has separate limits of 10 calls per minute and 50 per UTC day. The Gemini key stays in Cloudflare, and Relay authenticates to the route with a separate credential. The public API also has rolling limits of 25 requests per IP per minute and 600 across the service per minute, with a separate hourly guard for sandbox creation.
 
-## Cache and scale
+## Data and background work
 
-Each team has separate cache keys incorporating model, generation settings and policy. The gateway skips tools, multi-turn conversations, identifiers, redacted data, dynamic terms, schema requests and chaos. Up to 64 entries per bucket are compared by cosine with subject agreement for paraphrases. Exact matches are also accepted. No heuristic prevents every incorrect hit. Disable caching with TTL zero for sensitive routes. Promoted prompts are rendered by the playground, so ordinary API calls remain unmodified.
+| Store | What lives there |
+| --- | --- |
+| Redis with AOF | Team keys by digest, configuration, usage counters, circuit locks, response vectors, prompts, eval jobs and results, mock refund references. |
+| Redis Streams | Buffered trace events containing request identifiers, attempts, route, usage, timing and status. |
+| SQLite with WAL | One persisted record per trace ID, indexed by team and timestamp. |
+| Compose volumes | Redis AOF, the SQLite database, the embedding model cache and Caddy certificate state. |
 
-The first version uses a single host, Redis persistence, SQLite WAL and a static HTML/JS console to reduce service setup. At 10× traffic, measure Redis round trips, embedding CPU, queue depth, upstream quotas and trace write contention. Pipeline Redis state reads, bound the embedding pool, move trace queries to partitioned PostgreSQL and index vectors with pgvector as the corpus grows. Add claim-and-ack jobs, retention and reconciliation before scaling replicas. Separate secret scopes, enforce operator authentication and add an independent backup host before production use. Azure outage tolerance depends on two working non-Azure providers and independent hosting. No cross-region failover or managed PostgreSQL database is deployed. The OpenAI-compatible API is a subset rather than a complete clone of every Chat Completions feature.
+The request path hands trace metadata to a bounded in-process queue. A publisher moves it into Redis Streams. The trace worker commits events to SQLite and then removes them from Redis. A full queue or a process crash before publish can lose trace events. The console presents team spend and latency from the available data, including selectable percentiles for the latest 200 traces.
+
+The evaluation worker compares two prompt versions across the first two configured providers. It uses exact-match scoring and records latency, estimated cost and errors. Eval calls use a short-lived team key and skip the semantic cache because they contain separate system and user messages. Jobs are popped from Redis, so a crash after the pop can require a manual requeue. Prompt promotion updates the team’s active version. The Playground expands variables when that option is selected.
+
+The refund assistant has two synthetic orders and calls models through the gateway. The model can request an order lookup. The server validates the arguments, checks eligibility against the stored order and requires an explicit confirmation before it issues a mock refund reference. A Redis key scoped to team and order makes repeated confirmations idempotent.
+
+## Cache decisions and scaling
+
+Cache buckets are scoped by team, request settings and the configured model set. Before a request can enter the cache, Relay rules out tool calls, multi-turn inputs, identifiers, redacted data, dynamic terms, schema requests and chaos requests. Live mode uses BGE small English embeddings through FastEmbed. Each bucket holds up to 64 entries. Exact text matches can hit directly. A paraphrase also has to share a recognized subject and meet the team’s cosine-similarity threshold. These rules reduce false hits. A TTL of zero bypasses the cache for teams that need fresh answers each time.
+
+The deployment uses SQLite and bounded Redis buckets to keep operations simple on one host. At higher traffic, provider quota, embedding CPU, Redis round trips and SQLite write contention are the first areas to measure. Trace partitioning, an indexed vector store and acknowledged job queues are possible next steps. Azure OpenAI and Application Insights are optional integrations. The verified live provider path uses Groq and Gemini.
