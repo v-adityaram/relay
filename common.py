@@ -51,16 +51,19 @@ async def auth(req: Request):
 
 
 providers = {}
+gemini_proxy_token = env("GEMINI_PROXY_TOKEN", "")
 for name, url in [
     ("azure", env("AZURE_URL", "")),
-    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("gemini", "https://ask.vaditya.in/internal/relay-gemini" if gemini_proxy_token
+     else "https://generativelanguage.googleapis.com/v1beta/openai"),
     ("groq", "https://api.groq.com/openai/v1"),
 ]:
     p = name.upper()
-    if not demo and env(p + "_KEY") and env(p + "_MODEL") and url:
+    credential = gemini_proxy_token if name == "gemini" and gemini_proxy_token else env(p + "_KEY")
+    if not demo and credential and env(p + "_MODEL") and url:
         providers[name] = (
             url.rstrip("/"),
-            env(p + "_KEY"),
+            credential,
             env(p + "_MODEL"),
             int(os.environ[p + "_INPUT"]),
             int(os.environ[p + "_OUTPUT"]),

@@ -98,6 +98,10 @@ puts that model on cooldown using `Retry-After`, so a request can continue to th
 model without repeatedly hitting the same limit. The limit on outgoing model spend
 still applies across all attempts. `fail-provider=groq` skips every Groq model.
 
+For this deployment, `GEMINI_PROXY_TOKEN` selects the private Gemini endpoint on
+`ask.vaditya.in`. The Gemini API key remains in Cloudflare. The token is separate
+from Relay team keys, and the proxy has its own 10-call-per-minute and 50-call-per-UTC-day limits.
+
 1. Set `LIVE=1`, `DEMO=0` and retain `EVAL_HOOKS=1` only when competition evaluation is required. Provider keys must come from private secret storage. Start with staging before exposing real quotas.
 2. Configure at least two real provider adapters (Gemini, Groq or Azure). Set their API keys, model names and input/output prices as integer micro-INR/token, numerically equal to INR per million tokens. Azure needs a base URL ending in `/openai/v1` and the deployment name. Choose models with function calling, streaming and usage reporting. Gemini and Groq together avoid relying on an active Azure subscription. Verify account quotas and price cards first; the local accounting is an estimate, not the provider invoice.
 3. Ensure the host can download the FastEmbed BAAI/bge-small-en-v1.5 model on first startup. For optional Azure telemetry, set `APPLICATIONINSIGHTS_CONNECTION_STRING` and verify the trace worker exports redacted request metadata.
