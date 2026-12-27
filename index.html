@@ -90,6 +90,7 @@
     header { min-height: 74px; border-bottom: 1px solid var(--line); padding: 12px 0; }
     .toolbar { justify-content: start; }
     .toolbar .pill { white-space: nowrap; }
+    [data-showcase] #header-playground { background: var(--panel); color: var(--accent); border-color: var(--line); }
     #acct { color: var(--muted); font: 11px var(--mono); }
     .team-picker { display: flex; align-items: center; gap: 7px; }
     .team-popover { position: relative; }
@@ -339,11 +340,13 @@
               <div id="team-menu" role="group" aria-label="Switch team" hidden></div>
             </div>
           </div>
-          <span id="mode" class="pill">Connecting</span><span id="acct" hidden></span>
+          <span id="mode" class="pill">Connecting</span>
+          <button class="primary" type="button" data-demo-action onclick="tryLive()">Try live AI</button>
+          <span id="acct" hidden></span>
         </div>
         <div class="toolbar">
           <button id="new-team" onclick="fresh()" class="soft" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New team</button>
-          <button onclick="go(1)" class="primary">Playground<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button id="header-playground" onclick="go(1)" class="primary">Playground<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
           <button id="theme-toggle" class="icon-button" aria-pressed="false" aria-label="Dark mode" title="Dark mode"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
         </div>
       </header>
@@ -372,6 +375,20 @@
         </div>
         <button id="welcome-saved" class="entry-secondary" type="button" hidden>Use a saved team</button>
         <p id="welcome-error" role="alert" hidden></p>
+      </dialog>
+      <dialog class="welcome" id="live-choice" aria-labelledby="live-choice-title" aria-describedby="live-choice-copy">
+        <h2 id="live-choice-title">Try live AI</h2>
+        <p id="live-choice-copy"></p>
+        <div class="feature-actions">
+          <button class="primary" id="live-create" type="button">Create private sandbox</button>
+          <button id="live-cancel" type="button" autofocus>Stay in demo</button>
+        </div>
+        <div id="live-saved" hidden>
+          <label for="live-team">Saved team</label>
+          <select id="live-team"></select>
+          <button class="soft" id="live-continue" type="button">Continue with saved team</button>
+        </div>
+        <p id="live-choice-error" role="alert" hidden></p>
       </dialog>
     <section id="overview-panel" aria-labelledby="title">
       <article class="flow-panel">
@@ -457,7 +474,8 @@
               <option value="normal">Direct model response</option>
               <option value="cache">Paraphrase cache hit</option>
             </select>
-            <p>Explore the recorded trace or create a sandbox to send a request.</p>
+            <p>Browse recorded examples, or open the live Playground to send your own request.</p>
+            <button class="primary" type="button" onclick="tryLive()">Try live AI</button>
           </div>
           <div data-private-only>
           <label for="play-example">Preset example</label>
@@ -503,6 +521,7 @@
     </section>
     <section id="experiments-panel" aria-labelledby="title" hidden>
       <p>Create a version → compare two versions → review the results → promote a version.</p>
+      <div class="feature-actions" data-demo-action><button class="primary" type="button" onclick="tryLive()">Run a live experiment</button></div>
       <div class="pair">
         <article>
           <h2>Prompt registry</h2>
@@ -538,6 +557,7 @@ The policy excludes this order. | deny</textarea
           <small>Tomato Resolve</small>
           <h2>Refund assistant</h2>
           <p>Check a sample order against the mock refund policy. Eligible refunds require confirmation and issue a single reference per team and order.</p>
+          <div class="feature-actions" data-demo-action><button class="primary" type="button" onclick="tryLive()">Try a live refund check</button></div>
           <label for="order">Sample order</label>
           <select id="order" onchange="changeOrder()">
             <option value="1042">#1042 · Paneer bowl · ₹349</option>
@@ -1443,6 +1463,49 @@ Content-Type: application/json
       sessionStorage.setItem("relay-entry-choice", "1");
       if (welcome.open) welcome.close();
     }
+    const liveChoice = $("live-choice");
+    let liveTarget;
+    function tryLive() {
+      if (!showcase || liveChoice.open) return;
+      liveTarget = [3, 4].includes(page) ? page : 1;
+      const name = {1: "Playground", 3: "Experiments", 4: "Refund agent"}[liveTarget];
+      $("live-choice-copy").textContent = "Open " + name + " in a private sandbox. You choose when to run it.";
+      $("live-choice-error").hidden = true;
+      $("live-create").disabled = !info?.hooks;
+      const picker = $("live-team");
+      picker.replaceChildren(...[...savedTeams.keys()].map((team) => new Option("Team " + team, team)));
+      $("live-saved").hidden = savedTeams.size === 0;
+      liveChoice.showModal();
+    }
+    $("live-cancel").onclick = () => liveChoice.close();
+    liveChoice.addEventListener("cancel", (event) => {
+      if (switching) event.preventDefault();
+    });
+    async function enterLive(credential) {
+      if (switching) return;
+      const controls = [...liveChoice.querySelectorAll("button, select")];
+      controls.forEach((control) => { control.disabled = true; });
+      $("live-choice-error").hidden = true;
+      const preset = page === 1 ? ({fallback: "fallback", cache: "cache"}[$("demo-example").value] || "question") : "question";
+      const switched = await switchWorkspace(async () => {
+        await use(credential || (await api("eval/team", {}, "")).api_key);
+        dismissWelcome();
+        liveChoice.close();
+        go(liveTarget);
+        if (liveTarget === 1) choosePreset(preset);
+      });
+      controls.forEach((control) => { control.disabled = false; });
+      $("live-create").disabled = !info?.hooks;
+      if (!switched) {
+        $("live-choice-error").textContent = $("notice").textContent;
+        $("live-choice-error").hidden = false;
+      }
+    }
+    $("live-create").onclick = () => enterLive();
+    $("live-continue").onclick = () => {
+      const credential = savedTeams.get($("live-team").value);
+      if (credential) return enterLive(credential);
+    };
     $("welcome-demo").onclick = () => {
       dismissWelcome();
       $("title").focus({preventScroll: true});
@@ -1463,8 +1526,9 @@ Content-Type: application/json
       $("demo-note").hidden = !showcase;
       $("play-demo").hidden = !showcase;
       $("help-demo").hidden = !showcase;
+      document.querySelectorAll("[data-demo-action]").forEach((action) => { action.hidden = !showcase; });
       resetTraceView();
-      $("mode").textContent = showcase ? "Recorded demo" : info.demo ? "Local fixtures · no live AI" : "Live providers";
+      $("mode").textContent = showcase ? "Read-only demo" : info.demo ? "Local fixtures · no live AI" : "Live providers";
       $("mode").classList.toggle("warn", !showcase && info.demo);
       for (const id of ["model", "chaos", "msg", "template", "vs", "dataset"]) $(id).disabled = showcase;
       $("model").selectedIndex = 0;
