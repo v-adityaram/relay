@@ -278,7 +278,7 @@ async def resolve(o: Order, req: Request, a=Depends(auth)):
         fail(504, "The refund check timed out. Try checking eligibility again.")
     except httpx.HTTPError:
         fail(502, "The refund agent is temporarily unavailable.")
-        if res.status_code != 200:
+    if res.status_code != 200:
         safe_errors = {
             401: "Reconnect with a valid team key.",
             403: "This request was blocked by team policy or the order needs an eligible check before confirmation.",
@@ -286,9 +286,9 @@ async def resolve(o: Order, req: Request, a=Depends(auth)):
             429: "A team limit or provider quota was reached. Check Team settings and try again later.",
         }
         fail(res.status_code, safe_errors.get(res.status_code, "The refund agent could not complete this request."))
-        data = res.json()
-        await db.lpush("orders:" + t, encode(data))
-        return data
+    data = res.json()
+    await db.lpush("orders:" + t, encode(data))
+    return data
 
 
 # Single origin for local development. Caddy routes /v1 directly in production.
