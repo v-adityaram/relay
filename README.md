@@ -108,7 +108,9 @@ The newer [50-stream CI benchmark](https://github.com/v-adityaram/relay/actions/
 | Gateway first-token overhead | 72.29 ms | 74.15 ms | 75.65 ms |
 | Gateway end-to-end overhead | 83.31 ms | 85.91 ms | 87.41 ms |
 
-All 50 streams completed with zero errors. Direct and gateway CPU time were 0.012 s and 0.122 s respectively, with a process peak RSS of 64.4 MiB. This run did not reach 50 ms p95 gateway overhead. To reproduce it on Linux, install the standard requirements and run `DEMO=1 python benchmark_gateway.py` against the dedicated fixture Redis instance.
+All 50 streams completed with zero errors. Direct and gateway CPU time were 0.012 s and 0.122 s respectively, with a process peak RSS of 64.4 MiB. The [repeat CI run](https://github.com/v-adityaram/relay/actions/runs/52132255853) also completed 50/50 with zero errors. It measured 33.75 ms p95 first-token overhead and 39.89 ms p95 end-to-end overhead. It met 50 ms in that run. The difference between the two runs makes this a controlled measurement rather than a reliable service threshold.
+
+To reproduce on Linux, install the standard requirements and run `DEMO=1 python benchmark_gateway.py` against a dedicated fixture Redis instance. CI profiles the same workload in a separate step so profiling does not affect the reported timings.
 
 ## Read-only MCP tools
 
