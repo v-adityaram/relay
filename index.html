@@ -355,7 +355,7 @@ Refund ineligible | deny</textarea
           >
             Confirm mock refund
           </button>
-          <pre id="answer">Select a mock order to start.</pre>
+          <pre id="answer" role="status">Select a mock order to start.</pre>
         </article>
         <article>
           <h2>Tool activity</h2>
@@ -818,7 +818,13 @@ Content-Type: application/json
     }
     async function resolveOrder(confirm) {
       let o = await api("resolve", { order_id: $("order").value, confirm });
-      $("answer").textContent = o.answer;
+      const parts = o.answer.split(/\*\*([^*\n]+)\*\*/g);
+      $("answer").replaceChildren(...parts.map((text, index) => {
+        if (index % 2 === 0) return text;
+        const emphasis = document.createElement("strong");
+        emphasis.textContent = text;
+        return emphasis;
+      }));
       $("confirmBtn").hidden = !o.eligible;
       await refresh();
     }
