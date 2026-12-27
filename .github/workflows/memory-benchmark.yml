@@ -10,14 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
-            cap_mib: 640
-            embedding: false
           - runner: ubuntu-24.04-arm
-            cap_mib: 1536
-            embedding: true
-          - runner: ubuntu-24.04
-            cap_mib: 3328
+            cap_mib: 640
             embedding: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
@@ -54,9 +48,19 @@ jobs:
         if: matrix.embedding
         run: |
           LIVE=1 docker compose build gateway
-          docker compose run --rm --no-deps gateway python benchmark_memory.py --embed
+          docker compose run --rm --no-deps --name relay-embedding-benchmark gateway python benchmark_memory.py --embed --hold &
+          embed_pid=$!
+          trap 'wait "$embed_pid" || true' EXIT
+          for attempt in $(seq 1 60); do
+            if docker logs relay-embedding-benchmark 2>&1 | grep -q 'native FastEmbed'; then break; fi
+            sleep 1
+          done
+          docker logs relay-embedding-benchmark 2>&1 | grep -q 'native FastEmbed'
+          python -c 'import asyncio; from test_relay import load; asyncio.run(load())'
+          wait "$embed_pid"
           cat /sys/fs/cgroup/relaybench.slice/memory.peak
           cat /sys/fs/cgroup/relaybench.slice/memory.events
+          grep -Fx 'oom_kill 0' /sys/fs/cgroup/relaybench.slice/memory.events
       - name: Clean up the isolated CI stack
         if: always()
         run: docker compose down

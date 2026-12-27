@@ -129,6 +129,12 @@ def embedding():
         container_peak_mib=round(int(Path("/sys/fs/cgroup/memory.peak").read_text())/MIB, 1),
         elapsed_seconds=round(time.monotonic() - start, 2),
     )), flush=True)
+    if "--hold" in sys.argv:
+        # Keep the model resident while the demo gateway handles an SSE burst.
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            cache.embed(texts[0])
+            time.sleep(0.1)
 
 
 if __name__ == "__main__":
