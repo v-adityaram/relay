@@ -115,7 +115,9 @@
     article { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; padding: 19px; margin-bottom: 14px; }
     .metric { margin: 0; padding: 15px 17px; background: var(--panel); }
     .metric .icon { color: var(--accent); }
-    .num { font-family: var(--mono); font-size: clamp(19px, 2.15vw, 30px); font-weight: 650; letter-spacing: -.055em; margin-top: 8px; overflow-wrap: anywhere; }
+    .metric-link { display: block; min-width: 0; border-radius: var(--radius); text-align: left; }
+    .metric-link:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .num { display: block; font-family: var(--mono); font-size: clamp(19px, 2.15vw, 30px); font-weight: 650; letter-spacing: -.055em; margin-top: 8px; overflow-wrap: anywhere; }
     .flow-panel { display: grid; grid-template-columns: minmax(225px, .9fr) minmax(0, 1.2fr); align-items: center; gap: 12px; padding: 23px 26px; min-height: 186px; background: #173329; border-color: #3a5d4b; color: #f0fbf4; overflow: hidden; }
     .flow-panel h2 { max-width: 20ch; font-size: clamp(23px, 2.6vw, 37px); margin-bottom: 9px; }
     .flow-panel p { max-width: 38ch; color: #c0dccc; margin: 0; }
@@ -139,8 +141,52 @@
     summary { cursor: pointer; }
     hr { border: 0; border-top: 1px solid var(--line); }
     .empty { display: grid; place-items: center; gap: 8px; min-height: 88px; padding: 15px; text-align: center; color: var(--muted); }
-    .chart-svg { width: 100%; height: 91px; display: block; margin-top: 12px; color: var(--accent); }
-    .chart-grid { stroke: var(--line); }
+    .percentiles { display: flex; gap: 5px 12px; flex-wrap: wrap; }
+    .latency-plot {
+      position: relative;
+      display: flex;
+      height: 105px;
+      margin-top: 15px;
+      border-bottom: 1px solid var(--line);
+      background: repeating-linear-gradient(to top, transparent 0 25px, var(--line) 25px 26px);
+    }
+    .latency-bar {
+      flex: 1 0 0;
+      min-width: 0;
+      display: grid;
+      place-items: end center;
+      padding: 0;
+      border: 0;
+      border-radius: 4px 4px 0 0;
+      background: transparent;
+    }
+    .latency-bar::before {
+      content: "";
+      width: min(10px, max(2px, 61%));
+      height: var(--bar-height);
+      border-radius: 3px 3px 0 0;
+      background: var(--accent);
+    }
+    .latency-bar.is-active { background: var(--accent-soft); }
+    .latency-bar.is-active::before { outline: 1px solid var(--accent); }
+    .latency-bar:focus-visible { outline-offset: -2px; }
+    .latency-tooltip {
+      position: absolute;
+      z-index: 2;
+      top: 100%;
+      width: max-content;
+      max-width: 100%;
+      padding: 8px 11px;
+      border: 1px solid var(--accent);
+      border-radius: 9px;
+      background: var(--panel);
+      box-shadow: 0 4px 12px #0003;
+    }
+    .latency-tooltip strong { display: block; font: 700 15px/1.4 var(--mono); color: var(--accent); }
+    .latency-tooltip span { font: 11px/1.4 var(--mono); color: var(--muted); }
+    .latency-note, .routing-note { font-size: 12px; margin: 8px 0 0; }
+    .latency-note { min-height: 45px; }
+    .latency-plot:has(.is-active) + .latency-note { color: transparent; }
     .health-item + .health-item { padding-top: 8px; border-top: 1px solid var(--line); }
     .health-item p { font: 12px/1.65 var(--mono); margin: 2px 0 8px; overflow-wrap: anywhere; }
     #detail, #steps, #versions { overflow-wrap: anywhere; }
@@ -579,18 +625,65 @@ Content-Type: application/json
           svgIcon("arrow") + "</button></div>";
       }
       const maximum = Math.max(1, ...samples.map((sample) => sample.ms));
-      const step = 960 / samples.length;
-      const width = Math.min(16, step * .66);
       const bars = samples.map((sample, index) => {
-        const height = Math.max(3, 77 * sample.ms / maximum);
-        return '<rect x="' + (index * step + (step - width) / 2) + '" y="' +
-          (88 - height) + '" width="' + width + '" height="' + height +
-          '" rx="2" fill="currentColor"><title>' + sample.ms + " ms</title></rect>";
+        const ms = Number(sample.ms);
+        const height = Math.max(3, 94 * ms / maximum);
+        const route = sample.hit ? "Cache" : sample.provider + (sample.fallback ? " fallback" : "");
+        const label = "Request " + (index + 1) + " of " + samples.length + " · " + route;
+        return '<button type="button" class="latency-bar" tabindex="' + (index === 0 ? "0" : "-1") +
+          '" style="--bar-height:' + height + '%" data-latency="' + ms +
+          '" data-sample="' + esc(label) + '" aria-label="' + esc(label + " · " + ms + " ms") + '"></button>';
       }).join("");
-      return '<svg class="chart-svg" viewBox="0 0 960 91" preserveAspectRatio="none" role="img" aria-label="Latency of the latest ' +
-        samples.length + ' requests. See Traces for exact values.">' +
-        '<path class="chart-grid" d="M0 11h960M0 37h960M0 63h960M0 88h960" fill="none" vector-effect="non-scaling-stroke"/>' +
-        bars + "</svg>";
+      return '<div class="latency-plot" role="group" aria-label="Latency of the latest ' + samples.length +
+        ' requests, oldest to newest" aria-describedby="latency-note">' + bars +
+        '<div class="latency-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div></div>' +
+        '<p id="latency-note" class="latency-note">One bar per request, oldest to newest. Use ← and → to move between bars.</p>';
+    }
+    function enableLatencyTooltips() {
+      const plot = $("chart").querySelector(".latency-plot");
+      if (!plot) return;
+      const tooltip = plot.querySelector(".latency-tooltip");
+      const bars = [...plot.querySelectorAll(".latency-bar")];
+      let active;
+      function show(bar) {
+        if (bar === active) return;
+        if (active) active.classList.remove("is-active");
+        active = bar;
+        tooltip.hidden = !bar;
+        if (!bar) return;
+        bar.classList.add("is-active");
+        tooltip.querySelector("strong").textContent = bar.dataset.latency + " ms";
+        tooltip.querySelector("span").textContent = bar.dataset.sample;
+        const center = bar.offsetLeft + bar.offsetWidth / 2;
+        const left = Math.max(0, Math.min(center - tooltip.offsetWidth / 2, plot.clientWidth - tooltip.offsetWidth));
+        tooltip.style.left = left + "px";
+      }
+      bars.forEach((bar, index) => {
+        bar.addEventListener("pointerenter", (event) => {
+          if (event.pointerType !== "touch") show(bar);
+        });
+        bar.addEventListener("focus", () => show(bar));
+        bar.addEventListener("click", () => {
+          bars.find((item) => item.tabIndex === 0).tabIndex = -1;
+          bar.tabIndex = 0;
+          bar.focus({preventScroll: true});
+          show(bar);
+        });
+        bar.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") return show(null);
+          const next = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: bars.length - 1}[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          const target = bars[Math.max(0, Math.min(bars.length - 1, next))];
+          bar.tabIndex = -1;
+          target.tabIndex = 0;
+          target.focus({preventScroll: true});
+        });
+      });
+      plot.addEventListener("pointerleave", () => show(bars.find((bar) => bar === document.activeElement)));
+      plot.addEventListener("focusout", (event) => {
+        if (!plot.contains(event.relatedTarget)) show(null);
+      });
     }
     function draw() {
       let s = state,
@@ -609,12 +702,14 @@ Content-Type: application/json
           ["Error rate", ratio((x) => x.status >= 400), "alert"],
         ]
           .map(
-            ([a, b, icon]) =>
-              '<article class="metric"><div class="row"><small>' +
-              a +
-              "</small>" + svgIcon(icon) + '</div><div class="num">' +
-              b +
-              "</div></article>",
+            ([a, b, icon], index) => {
+              const content = '<span class="row"><small>' + a +
+                "</small>" + svgIcon(index === 0 ? "arrow" : icon) + '</span><span class="num">' + b + "</span>";
+              return index === 0
+                ? '<button type="button" class="metric metric-link" onclick="go(2)" aria-label="' + b +
+                  ' requests. View traces">' + content + '</button>'
+                : '<article class="metric">' + content + '</article>';
+            },
           )
           .join("");
         $("health").innerHTML = Object.entries(s.circuits)
@@ -625,19 +720,23 @@ Content-Type: application/json
               '</strong><span class="pill health-pill ' +
               (b ? "warn" : "") +
               '">' +
-              (b ? "Circuit open" : "Circuit closed") +
+              (b ? "Temporarily paused" : "Routing allowed") +
               "</span></div><p>" +
               esc(info.models[a]) +
               "</p></div>",
           )
-          .join("");
+          .join("") +
+          '<p class="routing-note">Relay temporarily skips a provider after repeated failures. Routing allowed means the provider can receive requests.</p>';
         $("chart").innerHTML =
-          '<div class="row"><small>p50 · ' +
+          '<div class="row"><div class="percentiles"><small title="Median request latency">p50 · ' +
           pct(0.5) +
-          "</small><small>Spend · " +
+          '</small><small title="95th-percentile request latency">p95 · ' +
+          pct(0.95) +
+          "</small></div><small>Spend · " +
           inr(s.spent.money) +
           "</small></div>" +
           latencyChart(r);
+        enableLatencyTooltips();
         $("recent").innerHTML = traces(r.slice(0, 6));
       }
       if (page === 2) $("all").innerHTML = traces(r);
