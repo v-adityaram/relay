@@ -59,6 +59,7 @@ async def error(req, e):
             }
         },
         e.status_code,
+        headers=e.headers,
     )
 
 
@@ -82,28 +83,38 @@ return 1
 """
 
 
+def explicit_route(requested):
+    routes = providers | groq_alternates
+    if requested in providers:
+        return requested
+    return next((name for name, config in routes.items() if requested in (name, config[2])), None)
+
+
 async def order(c, b):
     names = list(providers)
-    if groq_alternates:
-        # Keep explicit model/provider choices before the public auto route.
-        routes = ["groq", *groq_alternates]
-        routes += [n for n in ("gemini", "azure") if n in providers]
-        requested = b.get("model")
-        configurations = providers | groq_alternates
-        return sorted(routes, key=lambda name: requested not in (name, configurations[name][2]))
-    delays = await db.hmget("latency", names) if c["policy"] == "fastest" else []
-
-    def score(n):
-        p = providers[n]
-        if b.get("model") in (n, p[2]):
-            return -1
-        if c["policy"] == "fastest":
-            return float(delays[names.index(n)] or 500)
-        if c["policy"] == "quality":
-            return -c["quality"].get(n, 0)
-        return len(encode(b["messages"])) * p[3] + b["max_tokens"] * p[4]
-
-    return sorted(names, key=score)
+    expected_input = len(encode(b["messages"]).encode()) + 16 * len(b["messages"])
+    costs = {n: expected_input * providers[n][3] + b["max_tokens"] * providers[n][4] for n in names}
+    policy = c["policy"]
+    if policy == "fastest":
+        observed = await db.hmget("latency", names)
+        delays = dict(zip(names, (float(value) if value is not None else 500 for value in observed)))
+        names.sort(key=lambda n: (delays[n], costs[n]))
+    elif policy == "quality":
+        names.sort(key=lambda n: (-c["quality"].get(n, 0), costs[n]))
+    else:
+        names.sort(key=costs.get)
+    preferred = explicit_route(b.get("model"))
+    if preferred:
+        names.remove(vendor(preferred))
+        names.insert(0, vendor(preferred))
+    routes = []
+    for provider in names:
+        group = [provider, *(alias for alias in groq_alternates if vendor(alias) == provider)]
+        if preferred in group:
+            group.remove(preferred)
+            group.insert(0, preferred)
+        routes.extend(group)
+    return routes
 
 
 def chunks(res, usage):
@@ -161,11 +172,15 @@ async def chat(req: Request):
         status=200,
         attempts=[],
         estimated=False,
+        outcome="pending",
+        stages={"authentication": "passed"},
+        details=[],
     )
     headers = {"X-Relay-Trace": tid}
 
     def finish(status):
-        tr.update(status=status, ms=round(1000 * (time.monotonic() - start), 2))
+        tr.update(status=status, outcome="success" if status < 400 else "error",
+                  ms=round(1000 * (time.monotonic() - start), 2))
         try:
             outbox.put_nowait(tr.copy())
         except asyncio.QueueFull:
@@ -177,6 +192,7 @@ async def chat(req: Request):
             rate, 1, "rpm:" + k, int(time.time() * 1000), c["rpm"], tid
         ):
             fail(429, "Key requests per minute exceeded")
+        tr["stages"]["rate limit"] = "passed"
         try:
             b = await req.json()
         except ValueError:
@@ -222,13 +238,18 @@ async def chat(req: Request):
             for k in b
         ):
             fail(400, "Unsupported option")
-        b = clean(b)
+        if not isinstance(b.get("model", "auto"), str):
+            fail(400, "Model must be a string")
+        sanitized = clean(b)
+        tr["stages"]["privacy"] = "redacted" if sanitized != b else "checked"
+        b = sanitized
         if any(
             word.casefold() in encode(b["messages"]).casefold()
             for word in c["blocked_topics"]
             if word
         ):
             fail(403, "Topic blocked by team policy")
+        tr["stages"]["topic policy"] = "passed"
         stream = b.pop("stream", False)
         show = b.pop("stream_options", {}).get("include_usage", False)
         cap = b.pop("max_completion_tokens", b.get("max_tokens", 512))
@@ -248,6 +269,15 @@ async def chat(req: Request):
                 fail(400, "Invalid JSON schema")
         chaos = req.headers.get("X-Tomato-Chaos", "") if hooks else ""
         slot = None
+        route_config = providers | groq_alternates
+        routes = await order(c, b)
+        requested = b.get("model", "auto")
+        explicit = explicit_route(requested)
+        tr.update(requested_model=requested if explicit or requested == "auto" else "unrecognized model",
+                  selection="explicit" if explicit else "policy",
+                  routing_policy=None if explicit else c["policy"],
+                  cache_decision="bypassed (chaos)" if chaos else "bypassed",
+                  stream=bool(stream))
 
         def deliver(res):
             if stream:
@@ -262,35 +292,47 @@ async def chat(req: Request):
                 )
             return JSONResponse(res, headers=headers)
 
-        if not chaos and c["ttl"] and cache.eligible(b):
+        if routes and not chaos and c["ttl"] and cache.eligible(b):
+            tr["cache_decision"] = "miss"
             try:
-                slot, hit = await asyncio.wait_for(cache.lookup(t, b, c), 2)
+                slot, hit = await asyncio.wait_for(cache.lookup(t, b, c, routes[0], tr), 2)
             except Exception:
                 slot = hit = None
+                tr["cache_decision"] = "unavailable"
             if hit:
-                tr.update(hit=True, provider="cache")
+                tr.update(hit=True, provider="cache", model=hit.get("model"),
+                          cache_decision="hit", selection="cache", routing_policy=None)
+                headers["X-Relay-Provider"] = "cache"
                 hit["usage"] = dict(
                     prompt_tokens=0, completion_tokens=0, total_tokens=0
                 )
                 hit["id"] = "chatcmpl-" + tid
                 return deliver(hit)
         repaired = False
-        route_config = providers | groq_alternates
-        for index, name in enumerate(await order(c, b)):
+        for index, name in enumerate(routes):
             provider = vendor(name)
             url, key, model, ip, op = route_config[name]
-            tr.update(provider=provider, model=model, fallback=bool(index))
+            def record(result):
+                tr["details"].append(dict(provider=provider, model=model, outcome=result))
+                if result != "sent" and result != "completed" and "fallback_reason" not in tr:
+                    tr["fallback_reason"] = result
+
             if chaos in ("fail-provider=" + name, "fail-provider=" + provider):
                 tr["attempts"].append(name + " simulated failure")
+                record("simulated outage")
                 continue
             if provider == "groq" and await db.exists("quota:" + name):
                 tr["attempts"].append(name + " rate limited")
+                record("rate-limit cooldown")
                 continue
             opened, probing = await db.mget("open:" + name, "probe:" + name)
             if opened:
+                record("circuit open")
                 continue
             if probing and not await db.set("lock:" + name, 1, nx=True, ex=30):
+                record("recovery probe in flight")
                 continue
+            tr.update(provider=provider, model=model, fallback=bool(index))
             headers["X-Relay-Provider"] = provider
             for attempt in range(3):
                 payload = dict(b, model=model, stream=bool(stream and schema is None))
@@ -311,6 +353,7 @@ async def chat(req: Request):
                     int(env("DAILY_MICRO_INR", "25000000")),
                 ):
                     fail(429, "Token, team or daily platform budget exhausted")
+                tr["stages"]["budget"] = "reserved"
                 settled = False
 
                 async def settle(u, unknown=False):
@@ -327,6 +370,8 @@ async def chat(req: Request):
                             + u.get("completion_tokens", 0) * op
                         )
                         count = u.get("total_tokens", 0)
+                        for field in ("prompt_tokens", "completion_tokens"):
+                            tr[field] = tr.get(field, 0) + u.get(field, 0)
                     tr["money"] += cost
                     tr["tokens"] += count
                     await (
@@ -348,6 +393,7 @@ async def chat(req: Request):
                     )
 
                 tr["attempts"].append(name)
+                record("sent")
                 resp = None
                 try:
                     if demo:
@@ -368,12 +414,14 @@ async def chat(req: Request):
                             except ValueError:
                                 cooldown = 60
                             tr["attempts"].append(name + " received HTTP 429")
+                            record("HTTP 429")
                             await settle({})
                             await db.set("quota:" + name, 1, ex=cooldown)
                             break
                         if resp.status_code in (408, 429) or resp.status_code >= 500:
                             raise Retry()
                         if resp.status_code >= 400:
+                            record("HTTP " + str(resp.status_code))
                             await settle({})
                             if resp.status_code in (401, 403, 404):
                                 break
@@ -393,8 +441,11 @@ async def chat(req: Request):
                                         if part.get("choices") or show:
                                             yield sse(part)
                                     status = 200
+                                    record("completed")
                                     yield "data: [DONE]\n\n"
                                 except Exception:
+                                    tr["error"] = "Upstream stream interrupted"
+                                    record("stream interrupted")
                                     yield sse(
                                         {
                                             "error": {
@@ -405,11 +456,13 @@ async def chat(req: Request):
                                 finally:
 
                                     async def close():
-                                        await resp.aclose()
-                                        await settle(usage, not usage)
-                                        if status == 200:
-                                            await healthy()
-                                        finish(status)
+                                        try:
+                                            await resp.aclose()
+                                            await settle(usage, not usage)
+                                            if status == 200:
+                                                await healthy()
+                                        finally:
+                                            finish(status)
 
                                     await asyncio.shield(close())
 
@@ -441,12 +494,17 @@ async def chat(req: Request):
                             ]
                             continue
                     await healthy()
+                    record("completed")
                     if (
                         slot
+                        and name == routes[0]
                         and res["choices"][0]["finish_reason"] == "stop"
                         and clean(res) == res
                     ):
-                        await cache.save(slot, res, c["ttl"])
+                        try:
+                            await cache.save(slot, res, c["ttl"])
+                        except Exception:
+                            tr["cache_write"] = "unavailable"
                     return deliver(res)
                 except (
                     Retry,
@@ -454,7 +512,9 @@ async def chat(req: Request):
                     IOError,
                     ValueError,
                     StopAsyncIteration,
-                ):
+                ) as exc:
+                    record("timeout" if isinstance(exc, httpx.TimeoutException) else
+                           "HTTP " + str(resp.status_code) if resp is not None and resp.status_code >= 400 else "upstream error")
                     await settle({}, resp is None or resp.status_code == 200)
                     if await db.incr("fail:" + name) >= 5 or await db.exists(
                         "probe:" + name
@@ -468,13 +528,14 @@ async def chat(req: Request):
                         break
                     if attempt >= 1:
                         break
-                    await asyncio.sleep(0.08 + secrets.randbelow(80) / 1000)
+                    await asyncio.sleep(0.08 * (2 ** attempt) + secrets.randbelow(80) / 1000)
                 finally:
                     if resp is not None and not handed:
                         await resp.aclose()
         fail(503, "No healthy provider")
     except HTTPException as e:
-        tr["status"] = e.status_code
+        tr.update(status=e.status_code, error=e.detail)
+        e.headers = {**(e.headers or {}), "X-Relay-Trace": tid}
         raise
     except Exception:
         tr["status"] = 500

@@ -57,13 +57,14 @@ def model():
     return TextEmbedding("BAAI/bge-small-en-v1.5", threads=1)
 
 
-async def lookup(t, b, c):
+async def lookup(t, b, c, preferred, trace):
     s = b["messages"][0]["content"]
     about = {
         k: v for k, v in b.items() if k not in ["messages", "stream", "stream_options"]
     }
     models = [(name, config[2]) for name, config in (providers | groq_alternates).items()]
-    key = "cache:" + t + ":" + digest(encode([about, c, demo, models]))
+    key = "cache:" + t + ":" + digest(encode([about, c, demo, models, preferred]))
+    trace["cache_threshold"] = c["threshold"]
     v = await asyncio.to_thread(embed, s)
     # Require matching policy subject in addition to cosine for paraphrases.
     subjects = lambda x: set(
@@ -80,10 +81,12 @@ async def lookup(t, b, c):
             1e-9, math.hypot(*v) * math.hypot(*w)
         )
         if s == q or (
-            subjects(s) - {"policy"}
+            s.isascii() and q.isascii()
+            and subjects(s) - {"policy"}
             and subjects(s) == subjects(q)
             and sim >= c["threshold"]
         ):
+            trace["cache_similarity"] = round(sim, 4)
             return None, res
     return (key, s, v), None
 

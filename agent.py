@@ -64,7 +64,12 @@ async def resolve(req: Request, a=Depends(auth)):
                 json=dict(messages=messages, model="auto", **extra),
             )
             if r.status_code != 200:
-                fail(r.status_code, "Gateway rejected request")
+                messages_by_status = {
+                    401: "Reconnect with a valid team key.",
+                    403: "The team policy blocked this refund check.",
+                    429: "A team limit or provider quota was reached. Check Team settings and try again later.",
+                }
+                fail(r.status_code, messages_by_status.get(r.status_code, "The gateway could not complete the refund check."))
             ids.append(r.headers["x-relay-trace"])
             return r.json()["choices"][0]["message"]
 
@@ -73,21 +78,25 @@ async def resolve(req: Request, a=Depends(auth)):
         if len(calls) != 1:
             fail(502, "Expected one lookup")
         call = calls[0]
-        f = call["function"]
-        if (
-            f["name"] != "get_order"
-            or str(json.loads(f["arguments"]).get("order_id")) != oid
-        ):
+        try:
+            f = call["function"]
+            valid = f["name"] == "get_order" and str(json.loads(f["arguments"]).get("order_id")) == oid and bool(call["id"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            valid = False
+        if not valid:
             fail(502, "Invalid lookup")
         messages.extend(
             [m, dict(role="tool", tool_call_id=call["id"], content=encode(order))]
         )
         answer = await ask(tools=tools, tool_choice="none")
+        content = answer.get("content")
+        if not isinstance(content, str) or not content.strip():
+            content = "This order is eligible for a mock refund." if order["eligible"] else "This order is not eligible for a mock refund."
         if order["eligible"]:
             await db.set("ready:" + ref, 1, ex=300)
         return dict(
             order=oid,
-            answer=clean(answer["content"]),
+            answer=clean(content),
             eligible=order["eligible"],
             steps=["get_order", "check_refund_eligibility"],
             traces=ids,

@@ -267,14 +267,25 @@ async def run(r: Run, a=Depends(auth)):
 @app.post("/api/resolve")
 async def resolve(o: Order, req: Request, a=Depends(auth)):
     t = a[0]
-    async with httpx.AsyncClient(trust_env=False, timeout=65) as cl:
-        res = await cl.post(
-            env("AGENT", "http://localhost:8200") + "/resolve",
-            headers={"Authorization": "Bearer " + token(req)},
-            json=o.model_dump(),
-        )
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=65) as cl:
+            res = await cl.post(
+                env("AGENT", "http://localhost:8200") + "/resolve",
+                headers={"Authorization": "Bearer " + token(req)},
+                json=o.model_dump(),
+            )
+    except httpx.TimeoutException:
+        fail(504, "The refund check timed out. Try checking eligibility again.")
+    except httpx.HTTPError:
+        fail(502, "The refund agent is temporarily unavailable.")
         if res.status_code != 200:
-            fail(res.status_code, "Agent unavailable or blocked")
+        safe_errors = {
+            401: "Reconnect with a valid team key.",
+            403: "This request was blocked by team policy or the order needs an eligible check before confirmation.",
+            404: "The sample order does not exist.",
+            429: "A team limit or provider quota was reached. Check Team settings and try again later.",
+        }
+        fail(res.status_code, safe_errors.get(res.status_code, "The refund agent could not complete this request."))
         data = res.json()
         await db.lpush("orders:" + t, encode(data))
         return data

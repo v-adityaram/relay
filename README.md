@@ -64,7 +64,7 @@ For a local run, set `BASE=http://127.0.0.1:8000` in the Python setup or `BASE=h
 
 ## How the live service is configured
 
-- **Routing.** For `auto`, the live configuration tries Groq GPT-OSS 120B, Groq GPT-OSS 20B, Qwen on Groq, then Gemini. A Groq 429 puts that model on cooldown using `Retry-After`. The chaos header can skip every Groq model for one request. Explicit model or provider choices move the match ahead of the automatic order. The team’s cheapest, fastest and quality policies apply when the ordered Groq chain is disabled.
+- **Routing.** For `auto` or an unknown model, Relay ranks providers by the team’s estimated cost, observed latency, or configured quality scores. It then expands the selected provider’s model alternatives. An explicit provider or model starts first when available. A Groq 429 puts that model on cooldown using `Retry-After`. The chaos header can skip every Groq model for one request.
 - **Limits.** The public API admits up to 25 requests per IP per minute and 600 across the service per minute. Team-key request limits and team token and rupee budgets apply as well. Relay uses provider token counts when available and keeps a conservative reservation when usage is missing. The displayed cost is an estimate based on configured prices.
 - **Storage.** Redis holds team state, prompt versions, quota counters and cached vectors. The trace worker writes to SQLite using WAL. Caddy terminates HTTPS and is the only public Compose service. Cloudflare provides DNS for the hostname.
 - **Providers.** The competition instance runs with `DEMO=0` and `LIVE=1`. Groq is called directly and Gemini is reached through a private Cloudflare Worker route with a separate credential and its own limits. Azure OpenAI and Application Insights have optional configuration and were outside the live provider checks.
@@ -101,7 +101,7 @@ The tests used deterministic providers. The older trace timing excludes replay o
 
 ## Where the design can go next
 
-The current single-host setup keeps deployment small and easy to reproduce. The next pieces to improve are policy-aware routing with a fallback chain, durable eval job acknowledgement, and budget reconciliation after an interrupted process. If trace volume grows, partitioned PostgreSQL storage and a vector index would be worth testing. Shadow traffic, online A/B routing and an MCP server are outside the current implementation.
+The current single-host setup keeps deployment small and easy to reproduce. I would refine latency estimates with more observations, add durable eval job acknowledgement, and reconcile budgets after an interrupted process. If trace volume grows, partitioned PostgreSQL storage and a vector index would be worth testing. Shadow traffic, online A/B routing and an MCP server are outside the current implementation.
 
 ## AI usage
 

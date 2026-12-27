@@ -4,7 +4,7 @@ import statistics
 
 import httpx
 
-from common import db, digest, encode, env, gateway, json, providers, secrets, time
+from common import clean, db, digest, encode, env, gateway, json, providers, secrets, time
 
 
 async def traces():
@@ -48,8 +48,10 @@ async def evaluate(t, run):
             for n in list(providers)[:2]:
                 good = errors = money = 0
                 times = []
+                cases = []
                 for ex in run["dataset"]:
                     start = time.monotonic()
+                    case = {"expected": ex["expected"], "actual": None, "outcome": "provider error"}
                     try:
                         msg = prompts[v - 1].replace("{input}", ex["input"])
                         res = await cl.post(
@@ -61,7 +63,7 @@ async def evaluate(t, run):
                                     dict(role="system", content="Evaluate this case."),
                                     dict(role="user", content=msg),
                                 ],
-                                max_tokens=64,
+                                max_tokens=384,
                             ),
                         )
                         res.raise_for_status()
@@ -69,20 +71,30 @@ async def evaluate(t, run):
                         u = body["usage"]
                         if (
                             body["model"] != providers[n][2]
-                            and res.headers.get("x-relay-provider") != n
+                            or res.headers.get("x-relay-provider") != n
                         ):
                             raise ValueError("fallback")
                         money += (
                             u["prompt_tokens"] * providers[n][3]
                             + u["completion_tokens"] * providers[n][4]
                         )
-                        good += (
-                            body["choices"][0]["message"]["content"].strip().casefold()
-                            == ex["expected"].casefold()
-                        )
+                        choice = body["choices"][0]
+                        actual = choice["message"].get("content")
+                        expected = ex["expected"].strip().casefold()
+                        answer = actual.strip().casefold() if isinstance(actual, str) else ""
+                        case["trace"] = res.headers.get("x-relay-trace")
+                        case["actual"] = clean(actual)[:500] if isinstance(actual, str) else None
+                        if choice.get("finish_reason") == "length":
+                            case["outcome"] = "truncated"
+                        elif not answer or (expected in {"approve", "deny"} and answer not in {"approve", "deny"}):
+                            case["outcome"] = "invalid output"
+                        else:
+                            case["outcome"] = "correct" if answer == expected else "wrong answer"
+                            good += int(answer == expected)
                     except Exception:
                         errors += 1
                     times.append(1000 * (time.monotonic() - start))
+                    cases.append(case)
                 rows.append(
                     dict(
                         version=v,
@@ -91,6 +103,10 @@ async def evaluate(t, run):
                         ms=round(statistics.mean(times), 2),
                         money=money,
                         errors=errors,
+                        cases=cases,
+                        completed=sum(case["outcome"] in {"correct", "wrong answer"} for case in cases),
+                        invalid=sum(case["outcome"] == "invalid output" for case in cases),
+                        truncated=sum(case["outcome"] == "truncated" for case in cases),
                     )
                 )
     await db.lpush("runs:" + t, encode(dict(ts=time.time(), rows=rows, **run)))
