@@ -35,6 +35,7 @@
       --muted: #4c655b;
       --line: #cbd8d1;
       --accent: #126349;
+      --chart-active: #084532;
       --on-accent: #fff;
       --accent-soft: #d9eee2;
       --warn: #87461e;
@@ -55,6 +56,7 @@
       --muted: #abbfb4;
       --line: #32483e;
       --accent: #a5e4bd;
+      --chart-active: #d6fae2;
       --on-accent: #102b1d;
       --accent-soft: #254337;
       --warn: #ffcc99;
@@ -179,9 +181,12 @@
     }
     .latency-bar span { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); font: 650 11px/1.8 var(--mono); color: var(--muted); }
     .latency-bar.is-active span { color: var(--accent); }
-    .latency-bar.is-active { background: var(--accent-soft); }
-    .latency-bar.is-active::before { outline: 1px solid var(--accent); }
-    .latency-bar:focus-visible { outline-offset: -2px; }
+    .latency-bar.is-active::before, .latency-bar:focus-visible::before {
+      background: var(--chart-active);
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .latency-bar:focus-visible { outline: none; }
     .latency-tooltip {
       position: absolute;
       z-index: 2;
@@ -631,9 +636,8 @@ Content-Type: application/json
         ]),
       );
     }
-    const availablePercentiles = [25, 50, 75, 85, 95, 99];
-    const percentileDescriptions = {25: "25th percentile", 50: "Median", 75: "75th percentile", 85: "85th percentile", 95: "95th percentile", 99: "99th percentile"};
-    let selectedPercentiles = [50, 95, 99];
+    const availablePercentiles = [5, 10, 25, 50, 75, 85, 90, 95, 99, 99.9];
+    let selectedPercentiles = [25, 50, 75, 95, 99];
     try {
       const saved = JSON.parse(localStorage.getItem("relay-percentiles"));
       if (Array.isArray(saved)) selectedPercentiles = availablePercentiles.filter((p) => saved.includes(p));
@@ -649,7 +653,7 @@ Content-Type: application/json
       const bars = selectedPercentiles.map((percentile, index) => {
         const ms = values[index];
         const height = Math.max(3, 94 * ms / maximum);
-        const label = "P" + percentile + " · " + percentileDescriptions[percentile];
+        const label = "P" + percentile + " · " + (percentile === 50 ? "Median" : percentile + "th percentile");
         return '<button type="button" class="latency-bar" tabindex="' + (index === 0 ? "0" : "-1") +
           '" style="--bar-height:' + height + '%" data-latency="' + ms +
           '" data-sample="' + label + '" aria-label="' + label + " · " + ms + ' ms"><span aria-hidden="true">P' +
