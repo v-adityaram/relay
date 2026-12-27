@@ -91,6 +91,12 @@
     .toolbar { justify-content: start; }
     .toolbar .pill { white-space: nowrap; }
     #acct { color: var(--muted); font: 11px var(--mono); }
+    .team-picker { display: flex; align-items: center; gap: 7px; }
+    .team-picker select { width: auto; max-width: 190px; min-height: 40px; margin: 0; font-size: 13px; }
+    .demo-note { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; align-items: center; margin: 0 0 14px; padding: 12px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--muted-panel); color: var(--muted); font-size: 13px; }
+    .demo-note strong { color: var(--text); }
+    .demo-note button { min-height: 34px; }
+    [data-showcase] [data-private-only] { display: none !important; }
     #mode::before, .health-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
     .page-heading { margin: 28px 0 22px; }
     h1, h2, h3 { line-height: 1.15; letter-spacing: -.035em; }
@@ -286,10 +292,14 @@
     <div class="workspace">
       <header>
         <div class="toolbar">
-          <span id="mode" class="pill">Connecting</span><span id="acct"></span>
+          <div class="team-picker">
+            <label for="teams">Team</label>
+            <select id="teams" aria-label="Team workspace"><option value="">Demo team</option></select>
+          </div>
+          <span id="mode" class="pill">Connecting</span><span id="acct" hidden></span>
         </div>
         <div class="toolbar">
-          <button onclick="fresh()" class="soft"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New team</button>
+          <button id="new-team" onclick="fresh()" class="soft" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New team</button>
           <button onclick="go(1)" class="primary">Playground<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
           <button id="theme-toggle" class="icon-button" aria-pressed="false" aria-label="Dark mode" title="Dark mode"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
         </div>
@@ -299,6 +309,10 @@
         <p id="sub"></p>
       </div>
       <p id="notice" role="alert"></p>
+      <div class="demo-note" id="demo-note" hidden>
+        <span><strong>Shared demo.</strong> Explore sample requests, model comparisons and refund activity. Use New team to run your own requests.</span>
+        <button class="soft" type="button" onclick="go(2)">View sample traces</button>
+      </div>
     <section id="overview-panel" aria-labelledby="title">
       <article class="flow-panel">
         <div>
@@ -357,7 +371,7 @@
           <label for="msg">Prompt</label>
           <textarea id="msg" rows="5">What is the refund policy?</textarea>
           <label class="check"><input type="checkbox" id="template" />Apply promoted prompt</label>
-          <button class="primary" onclick="chat()">Stream response<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button class="primary" onclick="chat()" data-private-only>Stream response<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
         </article>
         <article>
           <h2>Gateway output</h2>
@@ -377,9 +391,9 @@
         <article>
           <h2>Prompt registry</h2>
           <div id="versions"></div>
-          <textarea aria-label="New prompt version" id="draft" rows="3">
+          <textarea aria-label="New prompt version" id="draft" rows="3" data-private-only>
 Classify this refund as approve or deny. {input}</textarea
-          ><button onclick="add()">Save version</button>
+          ><button onclick="add()" data-private-only>Save version</button>
         </article>
         <article>
           <h2>Compare two versions</h2>
@@ -389,7 +403,7 @@ Classify this refund as approve or deny. {input}</textarea
           <textarea id="dataset" rows="4">
 Refund eligible | approve
 Refund ineligible | deny</textarea
-          ><button class="primary" onclick="run()">Run evaluation</button>
+          ><button class="primary" onclick="run()" data-private-only>Run evaluation</button>
           <p id="job" role="status"></p>
         </article>
       </div>
@@ -404,7 +418,7 @@ Refund ineligible | deny</textarea
           <small>Tomato Resolve</small>
           <h2>Refund assistant</h2>
           <label for="order">Sample order</label>
-          <select id="order" onchange="confirmBtn.hidden = true">
+          <select id="order" onchange="changeOrder()">
             <option value="1042">#1042 · Paneer bowl · ₹349</option>
             <option value="1043">#1043 · Masala dosa · ₹179</option></select
           ><button class="primary" onclick="resolveOrder(false)">
@@ -430,20 +444,26 @@ Refund ineligible | deny</textarea
       <div class="pair">
         <article>
           <h2>Team policy</h2>
+          <p>Team keys can lower the limits on their own sandbox.</p>
           <div id="settings"></div>
-          <button class="primary" onclick="save()">Save limits</button>
+          <button class="primary" onclick="save()" data-private-only>Save limits</button>
         </article>
         <article>
           <h2>API access</h2>
-          <p>Team keys control this sandbox. Limits can only be lowered.</p>
+          <p>A Relay team key opens one sandbox and uses that team’s limits. Relay keeps Groq and Gemini credentials on the server.</p>
+          <label for="key">Relay team key</label>
           <input
             type="password"
             id="key"
             autocomplete="off"
             aria-label="Team key"
+            placeholder="Paste a saved team key to reconnect"
           /><button class="soft" onclick="connect()">Use key</button>
-          <button onclick="copyKey()">Copy</button>
-          <button onclick="rotate()">Rotate</button>
+          <button onclick="copyKey()" data-private-only>Copy</button>
+          <button onclick="rotate()" data-private-only>Rotate</button>
+          <button onclick="forgetTeam()" data-private-only>Forget on this browser</button>
+          <p class="routing-note">The team menu remembers keys in this browser. Copy your key to reconnect elsewhere. On a shared device, use Forget on this browser when finished.</p>
+          <small>Example API endpoint</small>
           <pre id="url"></pre>
           <p id="balance"></p>
         </article>
@@ -488,6 +508,7 @@ Refund ineligible | deny</textarea
           <article id="help-api">
             <h2>Connect an application</h2>
             <p>Point an OpenAI-compatible client at this site’s <code>/v1</code> base URL. Copy your key from <strong>Team settings</strong> and pass it in the Authorization header. Keep the key on your application server.</p>
+            <p>This example uses a placeholder Relay team key. Relay keeps the Groq and Gemini credentials on the server. The shared Demo team has sample data and no API key.</p>
             <pre>POST /v1/chat/completions
 Authorization: Bearer YOUR_TEAM_KEY
 Content-Type: application/json
@@ -499,7 +520,8 @@ Content-Type: application/json
             <h2>Troubleshooting</h2>
             <details><summary>Why did I get HTTP 429?</summary><p>Your team may have reached a request, token or budget limit. The public API also has rate limits. Follow <code>Retry-After</code> when it is provided, and check Team settings for your team's usage.</p></details>
             <details><summary>Why do I see “Local fixtures”?</summary><p>This instance is running deterministic test providers. “Live providers” indicates the gateway can use configured AI services.</p></details>
-            <details><summary>How do I start over?</summary><p>Choose <strong>New team</strong> to open a fresh, independent sandbox. To reconnect to a previous team, paste its key under Team settings.</p></details>
+            <details><summary>Where did my traces go after New team?</summary><p>Each team has its own trace history. New team opens a fresh sandbox and leaves the old traces with the old team. Select the old team in the Team menu, or paste its key in Team settings on another device. A team that isn’t saved in this browser needs its original key to reconnect.</p></details>
+            <details><summary>What is the shared Demo team?</summary><p>It is a read-only example with synthetic traces, evaluation results and mock refund activity. Anyone can select it. Choose New team to run your own requests with a private team key.</p></details>
           </article>
         </div>
       </div>
@@ -517,7 +539,46 @@ Content-Type: application/json
     let key = sessionStorage.relay || "",
       state,
       info,
+      showcase = true,
+      switching = false,
       page = 0;
+    let savedTeams = new Map();
+    try {
+      const saved = JSON.parse(localStorage.getItem("relay-teams"));
+      if (Array.isArray(saved)) savedTeams = new Map(saved.filter(
+        (entry) => Array.isArray(entry) && entry.length === 2 && entry.every((value) => typeof value === "string"),
+      ));
+    } catch {}
+    const demoModels = {groq: "openai/gpt-oss-120b", gemini: "gemini-3.5-flash-lite"};
+    const demoTraces = [
+      ["groq", 296], ["cache", 22], ["gemini", 829, "fallback"], ["groq", 478],
+      ["groq", 192], ["gemini", 1403], ["cache", 19], ["groq", 1355, "error"],
+      ["groq", 367], ["cache", 26], ["gemini", 2111, "fallback"], ["groq", 301],
+    ].map(([provider, ms, outcome], index) => {
+      const hit = provider === "cache";
+      const status = outcome === "error" ? 503 : 200;
+      return {id: "sample-" + String(index + 1).padStart(2, "0"), provider, ms, status,
+        hit, fallback: outcome === "fallback", route: "auto", tokens: hit || status !== 200 ? 0 : 61 + index * 8,
+        money: hit || status !== 200 ? 0 : 6500 + index * 540,
+        attempts: outcome === "fallback" ? ["groq unavailable", "gemini completed"] : []};
+    });
+    const demoState = {
+      team: "Demo team", traces: demoTraces, circuits: {groq: false, gemini: false},
+      spent: demoTraces.reduce((total, trace) => ({money: total.money + trace.money, tokens: total.tokens + trace.tokens}), {money: 0, tokens: 0}),
+      config: {rpm: 30, budget_inr: 5, tokens: 20000, blocked_topics: ["politics"], policy: "cheapest", threshold: .93, ttl: 600, quality: {}},
+      prompts: ["Classify this refund as approve or deny. {input}", "Reply with exactly approve or deny based on eligibility. {input}"],
+      active: 2,
+      runs: [{rows: [
+        {version: 1, provider: "groq", accuracy: 75, ms: 372, money: 14710, errors: 0},
+        {version: 1, provider: "gemini", accuracy: 75, ms: 619, money: 26355, errors: 0},
+        {version: 2, provider: "groq", accuracy: 100, ms: 331, money: 13320, errors: 0},
+        {version: 2, provider: "gemini", accuracy: 100, ms: 590, money: 24500, errors: 0},
+      ]}],
+      orders: [
+        {order: "1042", steps: ["get_order", "check_refund_eligibility", "initiate_refund"], traces: ["sample-01", "sample-04"]},
+        {order: "1043", steps: ["get_order", "check_refund_eligibility"], traces: ["sample-03", "sample-06"]},
+      ],
+    };
     const pages = [
       ["overview", "Overview", "Performance and usage for the team's latest 200 requests."],
       ["play", "Playground", "Send a streaming request or simulate a provider outage."],
@@ -582,11 +643,11 @@ Content-Type: application/json
     window.onunhandledrejection = (e) => {
       $("notice").textContent = e.reason.message;
     };
-    async function api(path, body) {
+    async function api(path, body, credential = showcase ? "" : key) {
       let r = await fetch("/api/" + path, {
         method: body ? "POST" : "GET",
         headers: {
-          Authorization: "Bearer " + key,
+          ...(credential ? {Authorization: "Bearer " + credential} : {}),
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
@@ -720,7 +781,8 @@ Content-Type: application/json
         pct = (p) => n ? valueAt(p) + " ms" : "—",
         ratio = (k) =>
           n ? Math.round((100 * r.filter(k).length) / n) + "%" : "—";
-      $("acct").textContent = "Team " + s.team;
+      $("acct").textContent = showcase ? "Demo team" : "Team " + s.team;
+      const models = showcase ? demoModels : info?.models || {};
       if (page === 0) {
         $("metrics").innerHTML = [
           ["Requests", n, "overview"],
@@ -749,7 +811,7 @@ Content-Type: application/json
               '">' +
               (b ? "Temporarily paused" : "Routing allowed") +
               "</span></div><p>" +
-              esc(info.models[a]) +
+              esc(models[a]) +
               "</p></div>",
           )
           .join("") +
@@ -792,8 +854,8 @@ Content-Type: application/json
               esc(v) +
               " " +
               (i + 1 === s.active
-                ? '<span class="pill">Live</span>'
-                : '<button onclick="promote(' +
+                ? '<span class="pill">' + (showcase ? "Active" : "Live") + "</span>"
+                : '<button data-private-only onclick="promote(' +
                   (i + 1) +
                   ')">Promote</button>') +
               "</p>",
@@ -831,10 +893,10 @@ Content-Type: application/json
             )
             .join("") || "No tool calls yet.";
       if (page === 5) {
-        $("key").value = key;
+        $("key").value = showcase ? "" : key;
         $("url").textContent = location.origin + "/v1/chat/completions";
         $("balance").textContent =
-          "Team spend " +
+          (showcase ? "Example team spend " : "Team spend ") +
           inr(s.spent.money) +
           " · " +
           (s.spent.tokens || 0) +
@@ -865,32 +927,126 @@ Content-Type: application/json
                   '">'),
           )
           .join("");
+        $("settings").querySelectorAll("input, select").forEach((control) => { control.disabled = showcase; });
       }
     }
+    function rememberTeams() {
+      try { localStorage.setItem("relay-teams", JSON.stringify([...savedTeams])); } catch {}
+    }
+    function teamOptions() {
+      const picker = $("teams");
+      picker.replaceChildren(new Option("Demo team", ""));
+      for (const [team] of savedTeams) picker.add(new Option("Team " + team, team));
+      picker.value = showcase ? "" : state.team;
+    }
+    function updateWorkspace() {
+      document.body.toggleAttribute("data-showcase", showcase);
+      $("demo-note").hidden = !showcase;
+      $("mode").textContent = showcase ? "Sample data" : info.demo ? "Local fixtures · no live AI" : "Live providers";
+      $("mode").classList.toggle("warn", !showcase && info.demo);
+      for (const id of ["model", "chaos", "msg", "template", "vs", "dataset"]) $(id).disabled = showcase;
+      $("model").selectedIndex = 0;
+      $("chaos").selectedIndex = 0;
+      $("msg").value = "What is the refund policy?";
+      $("template").checked = false;
+      $("confirmBtn").hidden = true;
+      $("job").textContent = showcase ? "Sample run complete" : "";
+      $("response").textContent = showcase
+        ? "For this example, eligible orders can be refunded after the customer confirms the request. Check the order first."
+        : "Waiting for a request…";
+      $("detail").textContent = showcase ? "Example response · groq · sample-01" : "";
+      if (showcase) showExampleRefund();
+      else $("answer").textContent = "Select a mock order to start.";
+      $("key").value = showcase ? "" : key;
+      if ($("adminSecret")) $("adminSecret").value = "";
+      if ($("bill")) $("bill").replaceChildren();
+      teamOptions();
+      draw();
+    }
+    function openDemo(persist = true) {
+      showcase = true;
+      key = "";
+      state = demoState;
+      if (persist) sessionStorage.removeItem("relay");
+      updateWorkspace();
+    }
     async function refresh() {
-      state = await api("state");
+      if (showcase) return;
+      const requested = key;
+      const next = await api("state", undefined, requested);
+      if (showcase || requested !== key) return;
+      state = next;
       draw();
     }
     async function use(k) {
+      const next = await api("state", undefined, k);
       key = k;
       sessionStorage.relay = k;
-      await refresh();
+      showcase = false;
+      state = next;
+      savedTeams.set(next.team, k);
+      rememberTeams();
+      updateWorkspace();
     }
-    async function fresh(reset = true) {
-      await use((await api("eval/team", {})).api_key);
-      if (reset) go(0);
+    async function switchWorkspace(action) {
+      if (switching) return;
+      switching = true;
+      $("teams").disabled = true;
+      $("new-team").disabled = true;
+      try {
+        $("notice").textContent = "";
+        await action();
+        return true;
+      } catch (error) {
+        $("notice").textContent = error.message;
+        return false;
+      } finally {
+        teamOptions();
+        $("teams").disabled = false;
+        $("new-team").disabled = !info?.hooks;
+        switching = false;
+      }
+    }
+    $("teams").onchange = () => {
+      const selected = $("teams").value;
+      return switchWorkspace(async () => {
+        if (selected) await use(savedTeams.get(selected));
+        else openDemo();
+      });
+    };
+    async function fresh() {
+      await switchWorkspace(async () => {
+        await use((await api("eval/team", {}, "")).api_key);
+        go(0);
+      });
     }
     async function connect() {
-      await use($("key").value);
+      const entered = $("key").value.trim();
+      if (!entered) {
+        $("notice").textContent = "Enter a Relay team key";
+        return;
+      }
+      await switchWorkspace(() => use(entered));
+    }
+    function forgetTeam() {
+      if (showcase || switching) return;
+      savedTeams.delete(state.team);
+      rememberTeams();
+      openDemo();
     }
     async function copyKey() {
       await navigator.clipboard.writeText(key);
       $("notice").textContent = "Key copied";
     }
     async function rotate() {
-      await use((await api("rotate", {})).api_key);
+      await switchWorkspace(async () => {
+        await use((await api("rotate", {})).api_key);
+        $("notice").textContent = "Team key rotated and saved on this browser.";
+      });
     }
     async function save() {
+      if (showcase) return;
+      const requested = key;
       let c = {};
       for (let k in state.config) {
         let v = $("f" + k).value;
@@ -907,10 +1063,13 @@ Content-Type: application/json
                 : Number(v);
       }
       await api("settings", c);
+      if (showcase || requested !== key) return;
       await refresh();
-      $("notice").textContent = "Policy saved";
+      if (!showcase && requested === key) $("notice").textContent = "Policy saved";
     }
     async function chat() {
+      if (showcase) return;
+      const requested = key;
       let msg = $("msg").value;
       if ($("template").checked)
         msg = state.prompts[state.active - 1].replace("{input}", msg);
@@ -931,6 +1090,10 @@ Content-Type: application/json
           messages: [{ role: "user", content: msg }],
         }),
       });
+      if (showcase || requested !== key) {
+        await r.body?.cancel();
+        return;
+      }
       if (!r.ok) {
         $("detail").textContent = "HTTP " + r.status;
         throw Error((await r.json()).error.message);
@@ -939,6 +1102,10 @@ Content-Type: application/json
         buf = "";
       while (true) {
         let { done, value } = await reader.read();
+        if (showcase || requested !== key) {
+          await reader.cancel();
+          return;
+        }
         if (done) break;
         buf += value;
         let events = buf.split("\n\n");
@@ -955,17 +1122,33 @@ Content-Type: application/json
         " · " +
         r.headers.get("x-relay-trace");
       await new Promise((r) => setTimeout(r, 250));
-      await refresh();
+      if (!showcase && requested === key) await refresh();
     }
-    async function resolveOrder(confirm) {
-      let o = await api("resolve", { order_id: $("order").value, confirm });
-      const parts = o.answer.split(/\*\*([^*\n]+)\*\*/g);
+    function displayRefund(answer) {
+      const parts = answer.split(/\*\*([^*\n]+)\*\*/g);
       $("answer").replaceChildren(...parts.map((text, index) => {
         if (index % 2 === 0) return text;
         const emphasis = document.createElement("strong");
         emphasis.textContent = text;
         return emphasis;
       }));
+    }
+    function showExampleRefund() {
+      displayRefund($("order").value === "1042"
+        ? "Example: order **1042** was **eligible** for a ₹349 mock refund."
+        : "Example: order **1043** was **not eligible** for a mock refund.");
+    }
+    function changeOrder() {
+      $("confirmBtn").hidden = true;
+      if (showcase) showExampleRefund();
+    }
+    async function resolveOrder(confirm) {
+      if (showcase) return showExampleRefund();
+      const requested = key;
+      const order = $("order").value;
+      let o = await api("resolve", { order_id: order, confirm });
+      if (showcase || requested !== key || order !== $("order").value) return;
+      displayRefund(o.answer);
       $("confirmBtn").hidden = !o.eligible;
       await refresh();
     }
@@ -978,6 +1161,8 @@ Content-Type: application/json
       await refresh();
     }
     async function run() {
+      if (showcase) return;
+      const requested = key;
       let prev = state.runs[0]?.ts;
       await api("runs", {
         versions: $("vs").value.split(",").map(Number),
@@ -989,10 +1174,13 @@ Content-Type: application/json
             return { input, expected };
           }),
       });
+      if (showcase || requested !== key) return;
       $("job").textContent = "Running…";
       for (let i = 0; i < 180; i++) {
         await new Promise((r) => setTimeout(r, 1000));
+        if (showcase || requested !== key) return;
         await refresh();
+        if (showcase || requested !== key) return;
         if (state.runs[0]?.ts !== prev) {
           $("job").textContent = "Complete";
           return;
@@ -1001,43 +1189,41 @@ Content-Type: application/json
       $("job").textContent = "Check results later";
     }
     async function boot() {
+      const priorKey = key;
       go(helpHash() ? helpPage : 0, false);
+      openDemo(false);
       if (helpHash()) document.getElementById(location.hash.slice(1))?.scrollIntoView();
       info = await api("info");
-      $("mode").textContent = info.demo
-        ? "Local fixtures · no live AI"
-        : "Live providers";
-      if (info.demo) $("mode").classList.add("warn");
       for (let n of Object.keys(info.models))
         for (let id of ["chaos", "model"]) $(id).add(new Option(n, n));
-      if (key) {
-        try {
-          await refresh();
-          return;
-        } catch {}
-      }
-      if (info.hooks) await fresh(false);
-      else if (page !== helpPage) {
-        go(5, false);
-        $("notice").textContent = "Enter a team key to continue";
+      $("new-team").disabled = !info.hooks;
+      if (priorKey) {
+        const restored = await switchWorkspace(() => use(priorKey));
+        if (!restored) $("notice").textContent = "Could not reconnect to the last team. Select it again or paste its key in Team settings.";
       }
     }
     boot();
   </script>
   <script>
     let admin = document.createElement("article");
+    admin.setAttribute("data-private-only", "");
     admin.innerHTML =
       '<h2>Spend by team</h2><input id="adminSecret" aria-label="Operator key" type="password" placeholder="Operator key" autocomplete="off"><button class="soft" id="report">Load report</button><div id="bill"></div>';
     $("settings-panel").append(admin);
     $("report").onclick = async () => {
-      let r = await fetch("/api/admin/spend", {
-        headers: { Authorization: "Bearer " + $("adminSecret").value },
-      });
+      if (showcase) return;
+      const requested = key;
+      const secret = $("adminSecret").value;
       $("adminSecret").value = "";
+      let r = await fetch("/api/admin/spend", {
+        headers: { Authorization: "Bearer " + secret },
+      });
       if (!r.ok) throw Error("Operator access required");
+      const rows = await r.json();
+      if (showcase || requested !== key) return;
       $("bill").innerHTML = table(
         ["Team", "INR", "Tokens"],
-        (await r.json()).map((x) => [esc(x.team), x.inr, x.tokens]),
+        rows.map((x) => [esc(x.team), x.inr, x.tokens]),
       );
     };
   </script>

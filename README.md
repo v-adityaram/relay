@@ -8,13 +8,15 @@ The public deployment runs on AWS Lightsail in Mumbai. Caddy serves HTTPS and Do
 
 ## Try it
 
+The console opens on the shared **Demo team** for a new visitor. The traces, comparisons and refund activity in Demo are synthetic and read-only. Choose **New team** when ready to send a real request, then use the **Team** menu to jump back to a sandbox saved in the browser.
+
 1. Open **Playground**. Try a short prompt, then select **Simulate outage → groq** to see an automatic request route to Gemini. That request bypasses the cache. Open **Traces** to see the attempts and outcome.
 2. Try **“What is the refund policy?”** twice with the outage simulator off. An eligible repeat can be served from the team’s semantic cache. Choose **New team** to start with a separate key and cache.
 3. In **Experiments**, compare two prompt versions on the sample dataset. Promote a version and enable **Apply promoted prompt** in Playground to try it without a deploy.
 4. In **Refund agent**, try order **1042** for an eligible ₹349 mock refund and **1043** for an ineligible order. The server checks eligibility and requires explicit confirmation before issuing a mock refund reference. Repeating a confirmation returns the existing reference.
 5. In **Overview**, compare latency using the percentile picker and follow the **Requests** card into Traces. **Team settings** holds the current team key and the limits for that sandbox.
 
-There is no shared test login. With evaluation hooks enabled, the console creates a sandbox for the browser session. Copy or rotate the key from **Team settings**. Use synthetic prompts and orders in the public sandbox.
+With evaluation hooks enabled, **New team** creates a sandbox with its own key and trace history. The browser remembers teams by their Relay keys. Copy a key to reconnect on another device or use **Forget on this browser** to remove the browser’s copy. Groq and Gemini credentials stay on the server. Use synthetic prompts and orders in the public sandbox.
 
 ## Run locally
 
