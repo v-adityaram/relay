@@ -34,12 +34,17 @@ async def resolve(req: Request, a=Depends(auth)):
     order = orders[oid]
     ref = "refund:" + t + ":" + oid
     if b["confirm"]:
-        if not order["eligible"] or not await db.exists("ready:" + ref):
+        issued = await db.get(ref)
+        if not order["eligible"] or (
+            not issued and not await db.exists("ready:" + ref)
+        ):
             fail(403, "Check eligibility first")
-        await db.set(ref, "RF-" + secrets.token_hex(4), nx=True)
+        if not issued:
+            await db.set(ref, "RF-" + secrets.token_hex(4), nx=True)
+            issued = await db.get(ref)
         return dict(
             order=oid,
-            answer="Mock refund ₹" + str(order["amount"]) + " · " + await db.get(ref),
+            answer="Mock refund ₹" + str(order["amount"]) + " · " + issued,
             steps=["initiate_refund"],
         )
     async with httpx.AsyncClient(trust_env=False, timeout=30) as cl:

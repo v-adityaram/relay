@@ -74,12 +74,25 @@ The gateway supports a text-only, single-choice subset of Chat Completions with 
 
 Planned public URL: https://relay.vaditya.in (not deployed yet).
 
-The deployment is deliberately cloud-independent. It can run on a Linux host with Docker while using Azure for inference or telemetry and Cloudflare for the custom domain. AWS hosting is an option, not an active integration.
+The deployment is deliberately cloud-independent. I use a dedicated Linux host with Docker Compose for a single origin, SQLite on a local persistent volume and Redis AOF on a separate persistent volume. Azure inference and telemetry are optional. Deployment requires an eligible host that can remain online for the competition review window.
 
-1. Copy `.env.example` to a private `.env`. Set `LIVE=1`, `DEMO=0`, `EVAL_HOOKS=1` and `SITE=relay.vaditya.in`.
+### Deploy the deterministic demo first
+
+1. On the dedicated Linux host, check out the tested Git revision. Confirm Docker Compose v2, persistent disk, and firewall rules for inbound TCP 80 and 443. Restrict SSH to administrators. Do not open Redis, the console, the agent or the gateway ports.
+2. Run `umask 077; cp -n .env.example .env`. Keep `LIVE=0`, `DEMO=1` and `EVAL_HOOKS=1`. Leave `ADMIN_KEY` blank unless the operator spend view is needed. Use the host's private secret storage for credentials.
+3. With `SITE=:80`, run `docker compose config --quiet` and `docker compose up --build --wait`. Verify `/health`, `/api/info` and the dashboard on the origin. The health endpoint checks Redis and the SQLite trace table. Status 503 indicates that storage is unavailable.
+4. Once the origin is working, check that Cloudflare has no existing record for the Relay hostname. Add only a DNS-only `A` record for `relay.vaditya.in` pointing to the public origin IP. Set `SITE=relay.vaditya.in` and apply with `docker compose up -d --wait`. Caddy obtains and renews the public certificate and redirects HTTP to HTTPS. If a scoped proxy is added later, verify trusted proxy handling and strict origin TLS before enabling it. This direct TLS setup does not need zone-wide changes.
+5. Verify HTTPS, demo mode and SSE from outside the host. Install test dependencies and run `BASE=https://relay.vaditya.in DIRECT=https://relay.vaditya.in python -c 'import test_relay; test_relay.main()'` against the demo. The separate local load test is intentionally excluded from this public check.
+6. Monitor `/health`, service restarts, disk use and upstream availability through 31 January 2027. Back up the Relay Redis AOF and trace DB with SQLite's backup API or a consistent stopped-volume snapshot. Store backups privately.
+
+To roll back on the Relay host, record the last known good Git revision, stop Relay's Compose project, check out that revision and run `docker compose up --build --wait` with the same Compose project name and .env. Keep the named volumes. For a DNS rollback, remove only the record created for Relay after recording its current value, or restore Relay's previous origin. The portfolio uses a separate deployment.
+
+### Enable real LLM providers after approval
+
+1. Set `LIVE=1`, `DEMO=0` and retain `EVAL_HOOKS=1` only when competition evaluation is required. Provider keys must come from private secret storage. Start with staging before exposing real quotas.
 2. Configure at least two real provider adapters (Gemini, Groq or Azure). Set their API keys, model names and input/output prices as integer micro-INR/token, numerically equal to INR per million tokens. Azure needs a base URL ending in `/openai/v1` and the deployment name. Choose models with function calling, streaming and usage reporting. Gemini and Groq together avoid relying on an active Azure subscription. Verify account quotas and price cards first; the local accounting is an estimate, not the provider invoice.
 3. Ensure the host can download the FastEmbed BAAI/bge-small-en-v1.5 model on first startup. For optional Azure telemetry, set `APPLICATIONINSIGHTS_CONNECTION_STRING` and verify the trace worker exports redacted request metadata.
-4. Configure the host's firewall, backups and DNS for the subdomain only. Use Caddy for HTTPS; keep Redis, workers and the agent on the internal network.
+4. Keep Caddy as the only public endpoint. The Compose console trusts a client address header that Caddy overwrites. A direct local console ignores that header.
 5. Review the global `DAILY_MICRO_INR` ceiling (defaults to ₹25 per UTC day), team limits and provider-side spend caps before enabling public sandbox creation. The daily accounting ceiling cannot guarantee the provider's invoice. Keep secrets out of Git and use only synthetic data.
 6. Run `docker compose config --quiet` and `docker compose up --build -d`. Check service health and the gateway logs. Open the deployment in an incognito browser.
 7. With httpx installed, run `RELAY_URL=https://relay.vaditya.in python live_check.py` to check provider usage, streamed tools and chaos. This makes real, potentially billable requests. Test cache isolation, budgets, the agent and evals separately. Monitor uptime through 31 January 2027.
@@ -133,3 +146,5 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries, the request path,
 26 December 2026: ChatGPT/Codex assisted with the architecture, implementation, synthetic test cases, HTTP simulator, documentation, browser checks and load testing. No employer code or customer data was supplied.
 
 27 December 2026: ChatGPT assisted with repository setup, reviewing the project archive, revising documentation, preparing the initial source commit and checking the repository. I still need to review every module, reproduce the tests and verify the live deployment before submitting.
+
+27 December 2026: I used Codex to compare the archive with GitHub, check hosting eligibility, prepare the demo Compose deployment, review public sandbox creation limits and add CI checks for the proxy and persistent state.

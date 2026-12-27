@@ -32,6 +32,8 @@ Before each provider attempt another Lua script reserves a conservative input by
 
 ## Data model
 
+On a dedicated host, Caddy is the only published service. It terminates HTTPS, forwards streaming requests immediately, marks API responses as non-cacheable and replaces the client address header before forwarding to the private console. Public evaluation team creation has hourly limits per client IP and across the deployment. The Compose project uses dedicated persistent volumes for TLS state, Redis AOF and the SQLite trace database. The demo uses two deterministic providers and does not need cloud model credentials.
+
 | Store | Records |
 |---|---|
 | Redis with AOF | key digest → team, team → configuration, per-key time windows, per-team spend, daily ceiling, circuit locks, response vectors, prompt lists, active version, eval queue and run history, refund references |

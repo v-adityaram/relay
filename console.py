@@ -1,9 +1,13 @@
+import asyncio
 import sqlite3
+from contextlib import closing
+from ipaddress import ip_address
 
 import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 
 from common import (
     auth,
@@ -24,6 +28,19 @@ from common import (
 )
 
 app = FastAPI()
+
+TEAM_CREATION_LIMIT = """
+if tonumber(redis.call('GET', KEYS[1]) or '0') >= 60
+   or tonumber(redis.call('GET', KEYS[2]) or '0') >= 600 then
+    return 0
+end
+for _, key in ipairs(KEYS) do
+    if redis.call('INCR', key) == 1 then
+        redis.call('EXPIRE', key, 7200)
+    end
+end
+return 1
+"""
 
 
 class Team(BaseModel):
@@ -59,11 +76,18 @@ class Order(BaseModel):
 async def guard(req: Request):
     if not hooks:
         fail(404, "Disabled")
-    addr = req.headers.get("x-real-ip") or req.client.host
-    bucket = "hook:" + digest(addr) + str(int(time.time() / 3600))
-    if await db.incr(bucket) > 60:
+    addr = req.client.host
+    if env("TRUST_RELAY_EDGE") == "1":
+        # Compose keeps the console private and Caddy replaces this header.
+        try:
+            addr = ip_address(req.headers.get("x-real-ip", addr)).compressed
+        except ValueError:
+            pass
+    hour = str(int(time.time() / 3600))
+    key = f"hook:{hour}:{digest(addr)}"
+    shared = f"hook:{hour}:all"
+    if not await db.eval(TEAM_CREATION_LIMIT, 2, key, shared):
         fail(429, "Sandbox creation limit")
-    await db.expire(bucket, 3600)
 
 
 async def issue(t):
@@ -99,6 +123,17 @@ async def info():
 @app.get("/")
 async def index():
     return FileResponse("index.html")
+
+
+@app.get("/health")
+async def health():
+    try:
+        await asyncio.wait_for(db.ping(), timeout=2)
+        with closing(sqlite3.connect(env("TRACE_DB", "traces.db"), timeout=1)) as sql:
+            sql.execute("select id from traces limit 1").fetchone()
+    except (sqlite3.Error, OSError, RedisError):
+        fail(503, "Storage unavailable")
+    return {"status": "ok", "demo": demo}
 
 
 @app.post("/api/settings")
@@ -236,7 +271,7 @@ async def proxy(req: Request):
             k: v
             for k, v in r.headers.items()
             if k.startswith("x-relay") or k == "content-type"
-        },
+        } | {"Cache-Control": "no-store"},
     )
 
 
