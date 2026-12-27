@@ -74,6 +74,27 @@ if len(providers) < 2:
     raise RuntimeError(
         "Configure two independent providers, deployment names and micro-INR prices"
     )
+
+# Additional model routes reuse the Groq key, but keep separate limits and costs.
+groq_alternates = {}
+if not demo and "groq" in providers:
+    url, key, primary, _, _ = providers["groq"]
+    alternates = json.loads(env("GROQ_FALLBACK_MODELS", "[]"))
+    if not isinstance(alternates, list) or len(alternates) > 4:
+        raise RuntimeError("GROQ_FALLBACK_MODELS must be a list of at most four models")
+    for item in alternates:
+        model = item["model"]
+        rates = item["input"], item["output"]
+        route = "groq:" + model
+        if model == primary or route in groq_alternates or any(
+            type(rate) is not int or rate < 0 for rate in rates
+        ):
+            raise RuntimeError("Groq fallback models need unique IDs and nonnegative integer prices")
+        groq_alternates[route] = (url, key, model, *rates)
+
+
+def vendor(route):
+    return route.split(":", 1)[0]
 patterns = [
     ("EMAIL", r"[\w.+-]+@[\w.-]+\.\w+"),
     ("PAN", r"\b[A-Z]{5}\d{4}[A-Z]\b"),

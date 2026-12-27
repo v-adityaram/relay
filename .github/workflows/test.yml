@@ -23,6 +23,7 @@ jobs:
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS localhost:8000/api/info
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS localhost:8100/openapi.json >/dev/null
           python test_wire.py
+          python test_groq_chain.py
           python test_relay.py
   compose:
     runs-on: ubuntu-latest

@@ -89,6 +89,15 @@ To roll back on the Relay host, record the last known good Git revision, stop Re
 
 ### Enable real LLM providers after approval
 
+For Groq-first routing, set `GROQ_MODEL` to the primary model and use `GROQ_FALLBACK_MODELS`
+for tested alternatives, in order. Each JSON object contains `model`, `input` and `output`,
+with prices given in integer micro-INR per token. With alternate models configured, an
+automatic request tries the Groq routes in order, then Gemini, then Azure if configured.
+Explicit model and provider selections can move their match to the front. A Groq 429
+puts that model on cooldown using `Retry-After`, so a request can continue to the next
+model without repeatedly hitting the same limit. The limit on outgoing model spend
+still applies across all attempts. `fail-provider=groq` skips every Groq model.
+
 1. Set `LIVE=1`, `DEMO=0` and retain `EVAL_HOOKS=1` only when competition evaluation is required. Provider keys must come from private secret storage. Start with staging before exposing real quotas.
 2. Configure at least two real provider adapters (Gemini, Groq or Azure). Set their API keys, model names and input/output prices as integer micro-INR/token, numerically equal to INR per million tokens. Azure needs a base URL ending in `/openai/v1` and the deployment name. Choose models with function calling, streaming and usage reporting. Gemini and Groq together avoid relying on an active Azure subscription. Verify account quotas and price cards first; the local accounting is an estimate, not the provider invoice.
 3. Ensure the host can download the FastEmbed BAAI/bge-small-en-v1.5 model on first startup. For optional Azure telemetry, set `APPLICATIONINSIGHTS_CONNECTION_STRING` and verify the trace worker exports redacted request metadata.

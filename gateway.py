@@ -16,11 +16,13 @@ from common import (
     env,
     fail,
     fixture,
+    groq_alternates,
     hooks,
     json,
     providers,
     secrets,
     time,
+    vendor,
 )
 
 app = FastAPI()
@@ -82,6 +84,13 @@ return 1
 
 async def order(c, b):
     names = list(providers)
+    if groq_alternates:
+        # Keep explicit model/provider choices before the public auto route.
+        routes = ["groq", *groq_alternates]
+        routes += [n for n in ("gemini", "azure") if n in providers]
+        requested = b.get("model")
+        configurations = providers | groq_alternates
+        return sorted(routes, key=lambda name: requested not in (name, configurations[name][2]))
     delays = await db.hmget("latency", names) if c["policy"] == "fastest" else []
 
     def score(n):
@@ -266,18 +275,23 @@ async def chat(req: Request):
                 hit["id"] = "chatcmpl-" + tid
                 return deliver(hit)
         repaired = False
+        route_config = providers | groq_alternates
         for index, name in enumerate(await order(c, b)):
-            tr.update(provider=name, fallback=bool(index))
-            if chaos == "fail-provider=" + name:
+            provider = vendor(name)
+            url, key, model, ip, op = route_config[name]
+            tr.update(provider=provider, model=model, fallback=bool(index))
+            if chaos in ("fail-provider=" + name, "fail-provider=" + provider):
                 tr["attempts"].append(name + " simulated failure")
+                continue
+            if provider == "groq" and await db.exists("quota:" + name):
+                tr["attempts"].append(name + " rate limited")
                 continue
             opened, probing = await db.mget("open:" + name, "probe:" + name)
             if opened:
                 continue
             if probing and not await db.set("lock:" + name, 1, nx=True, ex=30):
                 continue
-            url, key, model, ip, op = providers[name]
-            headers["X-Relay-Provider"] = name
+            headers["X-Relay-Provider"] = provider
             for attempt in range(3):
                 payload = dict(b, model=model, stream=bool(stream and schema is None))
                 if payload["stream"]:
@@ -348,6 +362,15 @@ async def chat(req: Request):
                             json=payload,
                         )
                         resp = await client.send(request, stream=True)
+                        if provider == "groq" and resp.status_code == 429:
+                            try:
+                                cooldown = max(1, min(86400, int(resp.headers.get("Retry-After", "60"))))
+                            except ValueError:
+                                cooldown = 60
+                            tr["attempts"].append(name + " received HTTP 429")
+                            await settle({})
+                            await db.set("quota:" + name, 1, ex=cooldown)
+                            break
                         if resp.status_code in (408, 429) or resp.status_code >= 500:
                             raise Retry()
                         if resp.status_code >= 400:

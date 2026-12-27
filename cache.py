@@ -3,7 +3,7 @@ import json
 import math
 import re
 
-from common import db, demo, digest, encode
+from common import db, demo, digest, encode, groq_alternates, providers
 
 
 def eligible(body):
@@ -62,7 +62,8 @@ async def lookup(t, b, c):
     about = {
         k: v for k, v in b.items() if k not in ["messages", "stream", "stream_options"]
     }
-    key = "cache:" + t + ":" + digest(encode([about, c]))
+    models = [(name, config[2]) for name, config in (providers | groq_alternates).items()]
+    key = "cache:" + t + ":" + digest(encode([about, c, demo, models]))
     v = await asyncio.to_thread(embed, s)
     # Require matching policy subject in addition to cosine for paraphrases.
     subjects = lambda x: set(
