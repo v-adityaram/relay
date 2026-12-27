@@ -25,8 +25,22 @@ jobs:
           python test_wire.py
           python test_groq_chain.py
           python test_relay.py
+          python test_admin_spend.py
       - name: Measure application-level SSE overhead with a timed upstream
         run: python benchmark_gateway.py
+      - name: Profile the same local workload separately
+        run: |
+          python -m cProfile -o "$RUNNER_TEMP/relay-sse.prof" benchmark_gateway.py > "$RUNNER_TEMP/relay-profiled.log"
+          python -c 'import os,pstats; pstats.Stats(os.environ["RUNNER_TEMP"]+"/relay-sse.prof").strip_dirs().sort_stats("cumulative").print_stats("gateway.py",12)'
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-mcp.txt
+      - run: python test_mcp.py
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 10

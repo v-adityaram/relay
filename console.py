@@ -1,6 +1,7 @@
 import asyncio
 import sqlite3
 from contextlib import closing
+from datetime import UTC, date, datetime, time as day_time
 from ipaddress import ip_address
 
 import httpx
@@ -332,10 +333,28 @@ async def proxy(req: Request):
 
 
 @app.get("/api/admin/spend")
-async def spend(req: Request):
+async def spend(req: Request, day: date | None = None):
     secret = env("ADMIN_KEY", "")
     if not secret or not secrets.compare_digest(digest(token(req)), digest(secret)):
         fail(403, "Admin key required")
+    if day is not None:
+        start = datetime.combine(day, day_time.min, tzinfo=UTC).timestamp()
+
+        def recorded_spend():
+            with closing(sqlite3.connect(env("TRACE_DB", "traces.db"), timeout=2)) as sql:
+                return [
+                    {"team": team, "inr": money / 1e6, "tokens": count}
+                    for team, money, count in sql.execute(
+                        """SELECT team, COALESCE(SUM(json_extract(data, '$.money')), 0),
+                               COALESCE(SUM(json_extract(data, '$.tokens')), 0)
+                           FROM traces WHERE ts >= ? AND ts < ?
+                           GROUP BY team ORDER BY 2 DESC, team LIMIT 100""",
+                        (start, start + 86400),
+                    )
+                ]
+
+        return {"day": day.isoformat(), "timezone": "UTC", "basis": "recorded trace estimates",
+                "teams": await asyncio.to_thread(recorded_spend)}
     rows = []
     async for k in db.scan_iter("spent:*"):
         data = await db.hgetall(k)

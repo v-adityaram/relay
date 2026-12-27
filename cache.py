@@ -63,9 +63,9 @@ async def lookup(t, b, c, preferred, trace):
         k: v for k, v in b.items() if k not in ["messages", "stream", "stream_options"]
     }
     models = [(name, config[2]) for name, config in (providers | groq_alternates).items()]
-    key = "cache:" + t + ":" + digest(encode([about, c, demo, models, preferred]))
+    version, v = await asyncio.gather(db.get("active:" + t), asyncio.to_thread(embed, s))
+    key = "cache:" + t + ":" + digest(encode([about, c, demo, models, preferred, version or "1"]))
     trace["cache_threshold"] = c["threshold"]
-    v = await asyncio.to_thread(embed, s)
     # Require matching policy subject in addition to cosine for paraphrases.
     subjects = lambda x: set(
         re.findall(
@@ -73,6 +73,10 @@ async def lookup(t, b, c, preferred, trace):
             x.lower().replace("rules", "policy"),
         )
     )
+    def intent_words(text):
+        filler = set("a an the what is are can could would you your please tell explain me about say".split())
+        return set(re.findall(r"[a-z]+", text.lower().replace("rules", "policy"))) - filler
+
     for item in await db.lrange(key, 0, 63):
         expires, q, w, res = json.loads(item)
         if expires < __import__("time").time():
@@ -84,6 +88,7 @@ async def lookup(t, b, c, preferred, trace):
             s.isascii() and q.isascii()
             and subjects(s) - {"policy"}
             and subjects(s) == subjects(q)
+            and intent_words(s) == intent_words(q)
             and sim >= c["threshold"]
         ):
             trace["cache_similarity"] = round(sim, 4)

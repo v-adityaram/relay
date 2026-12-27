@@ -22,7 +22,9 @@ async def main():
 
     def intercept(req):
         body = json.loads(req.content)
-        assert "9876543210" not in str(body)
+        content = body["messages"][0]["content"]
+        assert all(word not in content for word in ("98765", "९८७६५", "example.org", "ABCDE1234F", "5678"))
+        assert all(word in content for word in ("[PHONE]", "[EMAIL]", "[PAN]", "[AADHAAR]", "order 1042"))
         name = body["model"]
         calls.append(name)
         if name == first:
@@ -55,7 +57,10 @@ async def main():
                     model=first,
                     stream=True,
                     stream_options=dict(include_usage=True),
-                    messages=[dict(role="user", content="Call 9876543210")],
+                    messages=[dict(role="user", content=(
+                        "मेरा मोबाइल नंबर +91 (९८७६५) ४३२१० है. Email test@example.org. "
+                        "PAN ABCDE1234F. Aadhaar 1234 5678 9123. Check order 1042."
+                    ))],
                 ),
             )
             assert (

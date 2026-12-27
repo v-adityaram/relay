@@ -455,6 +455,7 @@
               <option value="fallback">Groq outage → Gemini</option>
               <option value="policy">Policy-selected provider</option>
               <option value="normal">Direct model response</option>
+              <option value="cache">Paraphrase cache hit</option>
             </select>
             <p>Explore the recorded trace or create a sandbox to send a request.</p>
           </div>
@@ -723,6 +724,9 @@ Content-Type: application/json
     const demoModels = {groq: "openai/gpt-oss-120b", gemini: "gemini-3.5-flash-lite"};
     // Recorded live test requests with synthetic prompts. Original trace and team IDs were removed.
     const controlledTraces = [
+      {"provider":"cache","model":"gemini-3.5-flash-lite","ms":12.59,"status":200,"hit":true,"fallback":false,"route":"cheapest","tokens":0,"money":0,"cache_decision":"hit","cache_similarity":1.0,"cache_threshold":0.8,"selection":"cache","routing_policy":null,"requested_model":"gemini","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed","topic policy":"passed"},"source":"Controlled cache test"},
+      {"provider":"cache","model":"gemini-3.5-flash-lite","ms":13.13,"status":200,"hit":true,"fallback":false,"route":"cheapest","tokens":0,"money":0,"cache_decision":"hit","cache_similarity":0.9281,"cache_threshold":0.8,"selection":"cache","routing_policy":null,"requested_model":"gemini","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed","topic policy":"passed"},"source":"Controlled cache test"},
+      {"provider":"gemini","model":"gemini-3.5-flash-lite","ms":1051.29,"status":200,"hit":false,"fallback":false,"route":"cheapest","tokens":8,"money":680,"cache_decision":"miss","cache_threshold":0.8,"selection":"explicit","routing_policy":null,"requested_model":"gemini","stages":{"authentication":"passed","budget":"reserved","privacy":"checked","rate limit":"passed","topic policy":"passed"},"prompt_tokens":6,"completion_tokens":2,"source":"Controlled cache test"},
       {"provider":"\u2014","ms":0.55,"status":429,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"error":"Key requests per minute exceeded","stages":{"authentication":"passed"},"attempts":[],"details":[],"source":"Controlled live test"},
       {"provider":"groq","model":"openai/gpt-oss-120b","ms":11.19,"status":429,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"cache_decision":"miss","cache_threshold":0.93,"error":"Token, team or daily platform budget exhausted","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"auto","selection":"policy","routing_policy":"cheapest","stream":false,"attempts":[],"details":[],"source":"Controlled live test"},
       {"provider":"groq","model":"openai/gpt-oss-120b","ms":11.67,"status":429,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"cache_decision":"miss","cache_threshold":0.93,"error":"Token, team or daily platform budget exhausted","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"auto","selection":"policy","routing_policy":"cheapest","stream":false,"attempts":[],"details":[],"source":"Controlled live test"},
@@ -914,9 +918,9 @@ Content-Type: application/json
     }
     const sampleStories = {
       cache: ["Semantic caching", [
-        "Illustrative sequence using the fixture contract.",
-        'First request: “What is the refund policy?” returns a model response on a cache miss.',
-        'Second request: “Explain your refund rules” can reuse the response if similarity clears the team threshold. A hit uses zero provider tokens.',
+        "Controlled live test in a separate team with a 0.80 similarity threshold.",
+        'First request: Say “refund policy”. Relay called Gemini on a cache miss.',
+        'Second request: Say “refund rules”. Relay reused the answer. Both this paraphrase and an exact repeat recorded zero provider tokens and zero cost.',
         "Chaos, tool calls and personal context bypass the cache.",
       ]],
       privacy: ["Privacy and guardrails", [
@@ -947,12 +951,14 @@ Content-Type: application/json
       if (!story.hidden) {
         const [title, points] = sampleStories[traceStory];
         const evidence = traceStory === "limits" ? demoTraces.filter((row) => row.status === 429) :
-          traceStory === "privacy" ? demoTraces.filter((row) => row.status === 403) : [];
+          traceStory === "privacy" ? demoTraces.filter((row) => row.status === 403) :
+          traceStory === "cache" ? demoTraces.filter((row) => row.source === "Controlled cache test").reverse() : [];
         story.innerHTML = "<h2>" + esc(title) + "</h2><ol>" +
           points.map((point) => "<li>" + esc(point) + "</li>").join("") + "</ol>" +
           (evidence.length ? '<div class="feature-actions">' + evidence.map((row) =>
             '<button type="button" class="soft" data-open-trace="' + esc(row.id) + '">' +
-            esc(row.error?.includes("per minute") ? "Open RPM trace" : row.status === 403 ? "Open blocked request trace" : "Open budget trace") + "</button>"
+            esc(row.source === "Controlled cache test" ? (row.hit ? "Open cache hit" : "Open cache miss") :
+              row.error?.includes("per minute") ? "Open RPM trace" : row.status === 403 ? "Open blocked request trace" : "Open budget trace") + "</button>"
           ).join("") + "</div>" : "");
       }
     }
@@ -1035,9 +1041,11 @@ Content-Type: application/json
       const name = $("demo-example").value;
       const trace = name === "fallback" ? demoTraces.find((row) => row.fallback && row.status < 400)
         : name === "policy" ? demoTraces.find((row) => row.routing_policy === "quality" && row.status < 400)
+        : name === "cache" ? demoTraces.find((row) => row.hit && row.source === "Controlled cache test")
         : demoTraces.find((row) => row.selection === "explicit" && !row.fallback && row.status < 400);
       $("response").textContent = trace
-        ? "Recorded HTTP " + trace.status + " · " + trace.provider + (trace.fallback ? " served this request after a simulated provider failure." : " served this request.")
+        ? "Recorded HTTP " + trace.status + " · " + (trace.hit ? "Relay reused the " + trace.model + " answer without a provider call." :
+          trace.provider + (trace.fallback ? " served this request after a simulated provider failure." : " served this request."))
         : "This example has no recorded trace yet.";
       $("detail").textContent = "Recorded test metadata. Full response text is excluded.";
       responseTrace(trace?.id, trace);

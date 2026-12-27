@@ -83,6 +83,7 @@ def main():
     assert not post("resolve", order_id="1043")["eligible"]
     post("prompts", text="Check {input}")
     post("promote/3")
+    assert call(h).json()["usage"]["total_tokens"] == 20
     post("runs", dataset=[dict(input="eligible", expected="approve")])
     for _ in range(30):
         time.sleep(0.1)

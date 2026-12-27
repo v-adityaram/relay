@@ -2,7 +2,7 @@
 
 [Live console](https://relay.vaditya.in/) · [Help](https://relay.vaditya.in/#help) · [Architecture](ARCHITECTURE.md)
 
-Relay is Aditya Ram’s entry for India AI Open Round 2, AI Engineer · Scale. It gives applications one OpenAI-compatible API for multiple model providers. Teams can set their own budgets, follow a request through fallback and check which prompt is active. A mock refund assistant uses the same gateway as any other client.
+I built Relay for India AI Open Round 2, AI Engineer · Scale. The problem is familiar: when each team integrates models on its own, budgets, outages and prompt changes become harder to track. Relay puts those controls behind one OpenAI-compatible API. The mock refund assistant uses the same gateway as any other client.
 
 The public deployment runs on AWS Lightsail in Mumbai. Caddy serves HTTPS and Docker Compose runs the FastAPI services, Redis and two background workers. The live console uses **Groq and Gemini**. The local setup starts with deterministic fixtures and needs no model credentials.
 
@@ -97,12 +97,29 @@ python test_relay.py
 
 An early local test completed 50 simultaneous fixture SSE requests. Client end-to-end p95 was **381.96 ms** and gateway trace p95 was **287.47 ms**. A later Compose benchmark also tested memory and 50 streams on native ARM64. The [benchmark branch](https://github.com/v-adityaram/relay/tree/benchmark/relay-memory-20261227) contains that harness and workflow.
 
-The tests used deterministic providers. The older trace timing excludes replay of buffered fixture chunks, so neither timing establishes the optional **sub-50 ms gateway overhead** target. Measuring that target needs a timed upstream and separate timing for first byte and stream completion.
+The newer [50-stream CI benchmark](https://github.com/v-adityaram/relay/actions/runs/52131518616) measures each request against a timed mock upstream. The direct and gateway clients ran in the same Linux process with real local Redis. The per-request overhead subtracts only that request’s measured upstream waits. It includes ASGI service work but excludes public networking, live model latency and embedding on this cache-disabled workload.
+
+| Measurement | P50 | P95 | P99 |
+| --- | ---: | ---: | ---: |
+| Direct first token | 20.70 ms | 21.20 ms | 21.32 ms |
+| Direct end-to-end | 31.58 ms | 32.17 ms | 32.30 ms |
+| Gateway first token | 92.99 ms | 94.58 ms | 96.42 ms |
+| Gateway end-to-end | 117.30 ms | 119.53 ms | 120.02 ms |
+| Gateway first-token overhead | 72.29 ms | 74.15 ms | 75.65 ms |
+| Gateway end-to-end overhead | 83.31 ms | 85.91 ms | 87.41 ms |
+
+All 50 streams completed with zero errors. Direct and gateway CPU time were 0.012 s and 0.122 s respectively, with a process peak RSS of 64.4 MiB. This run did not reach 50 ms p95 gateway overhead. To reproduce it on Linux, install the standard requirements and run `DEMO=1 python benchmark_gateway.py` against the dedicated fixture Redis instance.
+
+## Read-only MCP tools
+
+For local MCP clients, install `requirements-mcp.txt` and configure Python to launch `relay_mcp.py` over stdio. Set `RELAY_TEAM_KEY` in the process environment. Set `RELAY_URL` only to point to a different trusted Relay instance. The default is the public deployment. No provider credentials are needed.
+
+The tools read team usage, latency, provider routing availability, recent traces, prompt versions and evaluation summaries. `get_top_spending_teams(day="yesterday")` needs a separate `RELAY_ADMIN_KEY`. It ranks recorded trace estimates for the preceding UTC day. A team key cannot authorize that report. Run `python test_mcp.py` to check discovery and scope boundaries over stdio with local fixture credentials.
 
 ## Where the design can go next
 
-The current single-host setup keeps deployment small and easy to reproduce. I would refine latency estimates with more observations, add durable eval job acknowledgement, and reconcile budgets after an interrupted process. If trace volume grows, partitioned PostgreSQL storage and a vector index would be worth testing. Shadow traffic, online A/B routing and an MCP server are outside the current implementation.
+The current single-host setup keeps deployment small and easy to reproduce. I would refine latency estimates with more observations, add durable eval job acknowledgement, and reconcile budgets after an interrupted process. If trace volume grows, partitioned PostgreSQL storage and a vector index would be worth testing. Shadow traffic and online A/B routing are outside the current implementation.
 
 ## AI usage
 
-ChatGPT and Codex helped with architecture, implementation, synthetic fixtures, the HTTP simulator, deployment, load testing, browser checks and documentation on 26–27 December 2026. They also assisted with the dashboard, Help guide and percentile controls. The repo uses synthetic sample orders and contains no employer source code or customer data.
+I used ChatGPT and Codex for architecture, implementation, synthetic fixtures, deployment, browser checks, benchmarking and documentation on 26–27 December 2026. They also assisted with the console, the routing correction and the optional MCP adapter. The repo uses synthetic sample orders and contains no employer source code or customer data.
