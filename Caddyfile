@@ -1,0 +1,15 @@
+{$SITE} {
+  request_body {
+    max_size 128KB
+  }
+  handle /v1/* {
+    reverse_proxy gateway:8100 {
+      flush_interval -1
+    }
+  }
+  handle {
+    reverse_proxy console:8000 {
+      header_up X-Real-IP {remote_host}
+    }
+  }
+}

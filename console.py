@@ -1,0 +1,258 @@
+import sqlite3
+
+import httpx
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from common import (
+    auth,
+    clean,
+    db,
+    demo,
+    digest,
+    encode,
+    env,
+    fail,
+    gateway,
+    hooks,
+    json,
+    providers,
+    secrets,
+    time,
+    token,
+)
+
+app = FastAPI()
+
+
+class Team(BaseModel):
+    rpm: int = Field(60, ge=0, le=500)
+    budget_inr: float = Field(10, ge=0, le=10000)
+    tokens: int = Field(200000, ge=0, le=10000000)
+    blocked_topics: list[str] = []
+    policy: str = Field("cheapest", pattern="^(cheapest|fastest|quality)$")
+    threshold: float = Field(0.93, ge=0.8, le=1)
+    ttl: int = Field(600, ge=0, le=86400)
+    quality: dict[str, float] = {}
+
+
+class Prompt(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class Example(BaseModel):
+    input: str = Field(max_length=500)
+    expected: str = Field(min_length=1, max_length=200)
+
+
+class Run(BaseModel):
+    dataset: list[Example] = Field(min_length=1, max_length=10)
+    versions: list[int] = Field(default=[1, 2], min_length=2, max_length=2)
+
+
+class Order(BaseModel):
+    order_id: str = Field(pattern="^[0-9]{4}$")
+    confirm: bool = False
+
+
+async def guard(req: Request):
+    if not hooks:
+        fail(404, "Disabled")
+    addr = req.headers.get("x-real-ip") or req.client.host
+    bucket = "hook:" + digest(addr) + str(int(time.time() / 3600))
+    if await db.incr(bucket) > 60:
+        fail(429, "Sandbox creation limit")
+    await db.expire(bucket, 3600)
+
+
+async def issue(t):
+    key = "relay_" + secrets.token_urlsafe(24)
+    await db.set("key:" + digest(key), t)
+    return {"api_key": key}
+
+
+@app.post("/api/eval/team", dependencies=[Depends(guard)])
+async def team(cfg: Team = Team()):
+    t = secrets.token_hex(6)
+    await db.set("cfg:" + t, cfg.model_dump_json())
+    await db.rpush(
+        "prompts:" + t,
+        "Decide approve or deny for this refund. {input}",
+        "Return only approve for eligible refunds or deny for ineligible ones. No explanation. {input}",
+    )
+    return await issue(t)
+
+
+@app.get("/api/eval/providers")
+async def names():
+    if not hooks:
+        fail(404, "Disabled")
+    return {"providers": list(providers)}
+
+
+@app.get("/api/info")
+async def info():
+    return dict(demo=demo, hooks=hooks, models={n: p[2] for n, p in providers.items()})
+
+
+@app.get("/")
+async def index():
+    return FileResponse("index.html")
+
+
+@app.post("/api/settings")
+async def settings(cfg: Team, a=Depends(auth)):
+    t, _, old = a
+    # Team keys only allow tightening their original spending ceilings.
+    if any(getattr(cfg, k) > old[k] for k in ["rpm", "budget_inr", "tokens"]):
+        fail(403, "Create another sandbox to increase limits")
+    await db.set("cfg:" + t, cfg.model_dump_json())
+    return cfg
+
+
+@app.post("/api/rotate")
+async def rotate(a=Depends(auth)):
+    t, k, _ = a
+    await db.delete("key:" + k)
+    return await issue(t)
+
+
+@app.get("/api/state")
+async def state(a=Depends(auth)):
+    t, k, c = a
+    sql = sqlite3.connect(env("TRACE_DB", "traces.db"))
+    sql.execute(
+        "create table if not exists traces(id text primary key,team text,ts real,data text)"
+    )
+    rows = [
+        json.loads(x[0])
+        for x in sql.execute(
+            "select data from traces where team=? order by ts desc limit 200", (t,)
+        )
+    ]
+    sql.close()
+    result = (
+        await db.pipeline()
+        .hgetall("spent:" + t)
+        .lrange("prompts:" + t, 0, -1)
+        .get("active:" + t)
+        .lrange("runs:" + t, 0, 9)
+        .lrange("orders:" + t, 0, 9)
+        .execute()
+    )
+    return dict(
+        team=t,
+        config=c,
+        traces=rows,
+        spent=result[0],
+        prompts=result[1],
+        active=int(result[2] or 1),
+        runs=[json.loads(x) for x in result[3]],
+        orders=[json.loads(x) for x in result[4]],
+        circuits={n: bool(await db.exists("open:" + n)) for n in providers},
+    )
+
+
+@app.post("/api/prompts")
+async def add(p: Prompt, a=Depends(auth)):
+    if "{input}" not in p.text:
+        fail(400, "Include {input}")
+    return await db.rpush("prompts:" + a[0], clean(p.text))
+
+
+@app.post("/api/promote/{v}")
+async def promote(v: int, a=Depends(auth)):
+    if v < 1 or v > await db.llen("prompts:" + a[0]):
+        fail(400, "Unknown version")
+    await db.set("active:" + a[0], v)
+    return v
+
+
+@app.post("/api/runs")
+async def run(r: Run, a=Depends(auth)):
+    t, k, c = a
+    if (
+        min(r.versions) < 1
+        or max(r.versions) > await db.llen("prompts:" + t)
+        or len(set(r.versions)) < 2
+    ):
+        fail(400, "Select two different versions")
+    if not await db.set("running:" + t, 1, nx=True, ex=900):
+        fail(429, "Run already queued")
+    await db.rpush("jobs", encode(dict(team=t, run=clean(r.model_dump()))))
+    return {"queued": True}
+
+
+@app.post("/api/resolve")
+async def resolve(o: Order, req: Request, a=Depends(auth)):
+    t = a[0]
+    async with httpx.AsyncClient(trust_env=False, timeout=65) as cl:
+        res = await cl.post(
+            env("AGENT", "http://localhost:8200") + "/resolve",
+            headers={"Authorization": "Bearer " + token(req)},
+            json=o.model_dump(),
+        )
+        if res.status_code != 200:
+            fail(res.status_code, "Agent unavailable or blocked")
+        data = res.json()
+        await db.lpush("orders:" + t, encode(data))
+        return data
+
+
+# Single origin for local development. Caddy routes /v1 directly in production.
+from fastapi.responses import StreamingResponse
+
+upstream = httpx.AsyncClient(trust_env=False, timeout=90)
+
+
+@app.post("/v1/chat/completions")
+async def proxy(req: Request):
+    r = await upstream.send(
+        upstream.build_request(
+            "POST",
+            gateway + "/v1/chat/completions",
+            content=await req.body(),
+            headers={
+                k: v
+                for k, v in req.headers.items()
+                if k in ("authorization", "content-type", "x-tomato-chaos")
+            },
+        ),
+        stream=True,
+    )
+
+    async def forward():
+        try:
+            async for part in r.aiter_bytes():
+                yield part
+        finally:
+            await r.aclose()
+
+    return StreamingResponse(
+        forward(),
+        status_code=r.status_code,
+        headers={
+            k: v
+            for k, v in r.headers.items()
+            if k.startswith("x-relay") or k == "content-type"
+        },
+    )
+
+
+@app.get("/api/admin/spend")
+async def spend(req: Request):
+    secret = env("ADMIN_KEY", "")
+    if not secret or not secrets.compare_digest(digest(token(req)), digest(secret)):
+        fail(403, "Admin key required")
+    rows = []
+    async for k in db.scan_iter("spent:*"):
+        data = await db.hgetall(k)
+        rows.append(
+            {
+                "team": k.split(":")[1],
+                "inr": int(data["money"]) / 1e6,
+                "tokens": int(data["tokens"]),
+            }
+        )
+    return sorted(rows, key=lambda x: -x["inr"])

@@ -1,0 +1,8 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+httpx==0.28.1
+redis==8.2.1
+python-dotenv>=1,<2
+jsonschema==4.26.0
+uvloop>=0.21; sys_platform == "linux"
+hiredis>=3,<5

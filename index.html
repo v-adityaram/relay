@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Relay · AI operations</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #172a2a;
+      font: 14px/1.55 system-ui;
+      background: #f5f7f6;
+    }
+    aside {
+      position: fixed;
+      width: 205px;
+      inset: 0 auto 0 0;
+      background: #102e2a;
+      color: #e7fffa;
+      padding: 26px 16px;
+    }
+    main {
+      margin-left: 205px;
+      padding: 30px 4%;
+      max-width: 1480px;
+    }
+    b.brand {
+      display: flex;
+      align-items: center;
+      font-size: 25px;
+      letter-spacing: -1px;
+      gap: 12px;
+      margin: 0 9px 34px;
+    }
+    svg {
+      vertical-align: middle;
+    }
+    nav button {
+      background: none;
+      color: #c0d3cf;
+      text-align: left;
+      display: block;
+      width: 100%;
+      margin: 5px 0;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    nav button.sel,
+    nav button:hover {
+      background: #275149;
+      color: white;
+    }
+    nav span {
+      display: inline-block;
+      width: 29px;
+      font-size: 17px;
+      color: #9fe6cd;
+    }
+    aside small {
+      color: #8cafa9;
+      display: block;
+      padding: 10px;
+    }
+    small,
+    label,
+    th {
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #627773;
+      font-weight: 600;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding-bottom: 19px;
+      border-bottom: 1px solid #dce3e0;
+    }
+    h1 {
+      font-size: 30px;
+      letter-spacing: -1px;
+      margin: 24px 0 2px;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 14px;
+    }
+    p {
+      margin: 0 0 18px;
+      color: #607371;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid #d7e1dd;
+      color: inherit;
+      background: white;
+      padding: 9px 13px;
+      max-width: 100%;
+    }
+    button {
+      font-weight: 600;
+      cursor: pointer;
+      border-color: transparent;
+    }
+    button:hover {
+      filter: brightness(0.95);
+    }
+    .primary {
+      background: #116b56;
+      color: white;
+    }
+    .soft {
+      background: #e3f1ec;
+      color: #14674e;
+    }
+    .pill {
+      background: #e0f4e9;
+      color: #137554;
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 14px;
+    }
+    .warn {
+      background: #fff0d8;
+      color: #844f0c;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+    }
+    article {
+      background: white;
+      border: 1px solid #dfe6e2;
+      box-shadow: 0 2px 4px #1231;
+      border-radius: 14px;
+      padding: 20px;
+      min-width: 0;
+      margin-bottom: 16px;
+      overflow: auto;
+    }
+    .num {
+      font-size: 27px;
+      font-weight: 600;
+      letter-spacing: -1px;
+      margin-top: 8px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      text-align: left;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 12px 9px;
+      border-bottom: 1px solid #edf1ee;
+    }
+    td {
+      font-size: 13px;
+    }
+    code,
+    pre {
+      font: 13px/1.7 monospace;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #102e2a;
+      color: #ceffe8;
+      padding: 18px;
+      border-radius: 10px;
+      min-height: 90px;
+    }
+    textarea,
+    input,
+    select {
+      display: block;
+      width: 100%;
+      margin: 5px 0 14px;
+    }
+    label {
+      display: block;
+    }
+    #notice {
+      color: #923c18;
+    }
+    summary {
+      cursor: pointer;
+    }
+    progress {
+      width: 100%;
+      accent-color: #19856a;
+      height: 9px;
+    }
+    section[hidden] {
+      display: none;
+    }
+    .empty {
+      text-align: center;
+      padding: 25px;
+      color: #748581;
+    }
+    .pair article {
+      margin-top: 0;
+    }
+    .trace {
+      display: flex;
+      gap: 3px;
+      align-items: end;
+      height: 86px;
+      border-bottom: 1px solid #cbded8;
+      background: repeating-linear-gradient(
+        #eef4f1 0 1px,
+        transparent 1px 28px
+      );
+    }
+    .trace i {
+      background: #39ac88;
+      flex: 1;
+      max-width: 25px;
+      border-radius: 4px 4px 0 0;
+    }
+    #mode {
+      display: inline-block;
+    }
+    #acct {
+      font-family: monospace;
+    }
+    @media (max-width: 900px) {
+      aside {
+        position: static;
+        width: auto;
+        padding: 12px;
+      }
+      b.brand {
+        margin: 0 0 8px;
+      }
+      aside small {
+        display: none;
+      }
+      nav {
+        display: flex;
+        overflow: auto;
+      }
+      nav button {
+        width: auto;
+        white-space: nowrap;
+        padding: 6px 10px;
+      }
+      main {
+        margin: 0;
+        padding: 16px;
+      }
+      .grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .pair {
+        display: block;
+      }
+      article {
+        padding: 14px;
+      }
+      .num {
+        font-size: 22px;
+      }
+    }
+  </style>
+  <aside>
+    <b class="brand"
+      ><svg height="30" width="32" viewBox="0 0 32 30">
+        <path
+          fill="#93ecc9"
+          d="M0 5h22l9 10-9 10h-9l9-10-5-5H0zM0 15h16l-5 5H0z"
+        /></svg
+      >Relay</b
+    ><small>Workspace</small>
+    <nav></nav>
+  </aside>
+  <main>
+    <header>
+      <div>
+        <span id="mode" class="pill">Connecting</span>　<span id="acct"></span>
+      </div>
+      <div>
+        <button onclick="fresh()" class="soft">＋ New team</button>
+        <button onclick="go(1)" class="primary">Playground →</button>
+      </div>
+    </header>
+    <h1 id="title"></h1>
+    <p id="sub"></p>
+    <p id="notice" role="alert"></p>
+    <section>
+      <div class="grid" id="metrics"></div>
+      <div class="pair">
+        <article>
+          <h2>Request latency</h2>
+          <div id="chart"></div>
+        </article>
+        <article>
+          <h2>Provider health</h2>
+          <div id="health"></div>
+        </article>
+      </div>
+      <article>
+        <div class="row">
+          <h2>Recent traces</h2>
+          <button class="soft" onclick="go(2)">View all →</button>
+        </div>
+        <div id="recent"></div>
+      </article>
+    </section>
+    <section hidden>
+      <div class="pair">
+        <article>
+          <h2>Chat completion</h2>
+          <label>Model</label
+          ><select id="model">
+            <option>auto</option></select
+          ><label>Simulate outage</label
+          ><select id="chaos">
+            <option value="">None</option></select
+          ><label>Prompt</label
+          ><textarea id="msg" rows="5">What is the refund policy?</textarea
+          ><label style="text-transform: none"
+            ><input
+              style="display: inline; width: auto"
+              type="checkbox"
+              id="template"
+            />
+            Apply promoted prompt</label
+          ><button class="primary" onclick="chat()">Stream response →</button>
+        </article>
+        <article>
+          <h2>Gateway output</h2>
+          <pre id="response">Waiting for a request…</pre>
+          <code id="detail"></code>
+        </article>
+      </div>
+    </section>
+    <section hidden>
+      <article>
+        <h2>Request history</h2>
+        <div id="all"></div>
+      </article>
+    </section>
+    <section hidden>
+      <div class="pair">
+        <article>
+          <h2>Prompt registry</h2>
+          <div id="versions"></div>
+          <textarea id="draft" rows="3">
+Classify this refund as approve or deny. {input}</textarea
+          ><button onclick="add()">Save version</button>
+        </article>
+        <article>
+          <h2>Compare two versions</h2>
+          <label>Versions, comma separated</label
+          ><input id="vs" value="1,2" /><label>Dataset · input | expected</label
+          ><textarea id="dataset" rows="4">
+Refund eligible | approve
+Refund ineligible | deny</textarea
+          ><button class="primary" onclick="run()">Run evaluation</button>
+          <p id="job"></p>
+        </article>
+      </div>
+      <article>
+        <h2>Experiment results</h2>
+        <div id="results"></div>
+      </article>
+    </section>
+    <section hidden>
+      <div class="pair">
+        <article>
+          <small>Tomato Resolve</small>
+          <h2>Refund assistant</h2>
+          <label>Sample order</label
+          ><select id="order" onchange="confirmBtn.hidden = true">
+            <option value="1042">#1042 · Paneer bowl · ₹349</option>
+            <option value="1043">#1043 · Masala dosa · ₹179</option></select
+          ><button class="primary" onclick="resolveOrder(false)">
+            Check eligibility
+          </button>
+          <button
+            hidden
+            id="confirmBtn"
+            class="soft"
+            onclick="resolveOrder(true)"
+          >
+            Confirm mock refund
+          </button>
+          <pre id="answer">Select a mock order to start.</pre>
+        </article>
+        <article>
+          <h2>Tool activity</h2>
+          <div id="steps"></div>
+        </article>
+      </div>
+    </section>
+    <section hidden>
+      <div class="pair">
+        <article>
+          <h2>Team policy</h2>
+          <div id="settings"></div>
+          <button class="primary" onclick="save()">Save limits</button>
+        </article>
+        <article>
+          <h2>API access</h2>
+          <p>Team keys control this sandbox. Limits can only be lowered.</p>
+          <input
+            type="password"
+            id="key"
+            autocomplete="off"
+            aria-label="Team key"
+          /><button class="soft" onclick="connect()">Use key</button>
+          <button onclick="copyKey()">Copy</button>
+          <button onclick="rotate()">Rotate</button>
+          <pre id="url"></pre>
+          <p id="balance"></p>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      esc = (x) =>
+        String(x)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+    let key = sessionStorage.relay || "",
+      state,
+      info,
+      page = 0;
+    const pages = [
+      [
+        "▥",
+        "Overview",
+        "Performance and usage for this team’s latest 200 requests.",
+      ],
+      [
+        "›",
+        "Playground",
+        "Send a streaming request or simulate a provider outage.",
+      ],
+      ["≋", "Traces", "Expand a request ID to inspect routing and accounting."],
+      [
+        "◇",
+        "Experiments",
+        "Compare prompt versions on two models, then promote the winner.",
+      ],
+      ["◎", "Refund agent", "Run a mock resolution through the gateway."],
+      [
+        "⚙",
+        "Team settings",
+        "Manage your key, request limits and cache policy.",
+      ],
+    ];
+    document.querySelector("nav").innerHTML = pages
+      .map(
+        ([i, n], j) =>
+          '<button onclick="go(' +
+          j +
+          ')"><span>' +
+          i +
+          "</span>" +
+          n +
+          "</button>",
+      )
+      .join("");
+    function go(i) {
+      page = i;
+      $("title").textContent = pages[i][1];
+      $("sub").textContent = pages[i][2];
+      document
+        .querySelectorAll("section")
+        .forEach((s, j) => (s.hidden = j !== i));
+      document
+        .querySelectorAll("nav button")
+        .forEach((s, j) => (s.className = j === i ? "sel" : ""));
+      $("notice").textContent = "";
+      if (state) draw();
+    }
+    window.onunhandledrejection = (e) => {
+      $("notice").textContent = e.reason.message;
+    };
+    async function api(path, body) {
+      let r = await fetch("/api/" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: "Bearer " + key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      let x = await r.json();
+      if (!r.ok) throw Error(x.detail || r.status);
+      return x;
+    }
+    function table(head, rows) {
+      return rows.length
+        ? "<table><tr>" +
+            head.map((x) => "<th>" + x + "</th>").join("") +
+            "</tr>" +
+            rows
+              .map(
+                (r) =>
+                  "<tr>" +
+                  r.map((x) => "<td>" + x + "</td>").join("") +
+                  "</tr>",
+              )
+              .join("") +
+            "</table>"
+        : '<div class="empty">No activity yet</div>';
+    }
+    const inr = (x) => "₹" + (Number(x || 0) / 1e6).toFixed(6);
+    function traces(rows) {
+      return table(
+        ["Request", "Provider", "Route", "Latency", "Tokens", "Cost", "Status"],
+        rows.map((x) => [
+          "<details><summary><code>" +
+            x.id.slice(0, 9) +
+            "</code></summary><pre>" +
+            esc(JSON.stringify(x, null, 2)) +
+            "</pre></details>",
+          esc(x.provider),
+          x.hit ? "Cache" : x.fallback ? "Fallback" : x.route,
+          x.ms + " ms",
+          x.tokens,
+          inr(x.money),
+          '<span class="pill ' +
+            (x.status >= 400 ? "warn" : "") +
+            '">' +
+            x.status +
+            "</span>",
+        ]),
+      );
+    }
+    function draw() {
+      let s = state,
+        r = s.traces,
+        n = r.length,
+        d = r.map((x) => x.ms).sort((a, b) => a - b),
+        pct = (p) => (n ? d[Math.ceil(n * p) - 1] + " ms" : "—"),
+        ratio = (k) =>
+          n ? Math.round((100 * r.filter(k).length) / n) + "%" : "—";
+      $("acct").textContent = "Team " + s.team;
+      if (page === 0) {
+        $("metrics").innerHTML = [
+          ["Requests", n],
+          ["p95 latency", pct(0.95)],
+          ["Cache hit rate", ratio((x) => x.hit)],
+          ["Error rate", ratio((x) => x.status >= 400)],
+        ]
+          .map(
+            ([a, b]) =>
+              "<article><small>" +
+              a +
+              '</small><div class="num">' +
+              b +
+              "</div></article>",
+          )
+          .join("");
+        $("health").innerHTML = Object.entries(s.circuits)
+          .map(
+            ([a, b]) =>
+              '<div class="row"><strong>' +
+              esc(a) +
+              '</strong><span class="pill ' +
+              (b ? "warn" : "") +
+              '">' +
+              (b ? "Circuit open" : "Circuit closed") +
+              "</span></div><p>" +
+              esc(info.models[a]) +
+              "</p>",
+          )
+          .join("");
+        $("chart").innerHTML =
+          '<div class="row"><small>p50 · ' +
+          pct(0.5) +
+          "</small><small>Spend · " +
+          inr(s.spent.money) +
+          "</small></div>" +
+          (n
+            ? '<div class="trace">' +
+              r
+                .slice(0, 50)
+                .reverse()
+                .map(
+                  (x) =>
+                    '<i title="' +
+                    x.ms +
+                    ' ms" style="height:' +
+                    Math.max(4, (100 * x.ms) / d.at(-1)) +
+                    '%"></i>',
+                )
+                .join("") +
+              "</div>"
+            : '<div class="empty"><button onclick="go(1)" class="soft">Send your first request →</button></div>');
+        $("recent").innerHTML = traces(r.slice(0, 6));
+      }
+      if (page === 2) $("all").innerHTML = traces(r);
+      if (page === 3) {
+        $("versions").innerHTML = s.prompts
+          .map(
+            (v, i) =>
+              "<p><b>v" +
+              (i + 1) +
+              "</b> " +
+              esc(v) +
+              " " +
+              (i + 1 === s.active
+                ? '<span class="pill">Live</span>'
+                : '<button onclick="promote(' +
+                  (i + 1) +
+                  ')">Promote</button>') +
+              "</p>",
+          )
+          .join("");
+        $("results").innerHTML =
+          s.runs
+            .map((x) =>
+              table(
+                ["Version", "Model", "Accuracy", "Mean", "Total", "Errors"],
+                x.rows.map((y) => [
+                  y.version,
+                  esc(y.provider),
+                  y.accuracy + "%",
+                  y.ms + " ms",
+                  inr(y.money),
+                  y.errors,
+                ]),
+              ),
+            )
+            .join("<hr>") || "No runs yet.";
+      }
+      if (page === 4)
+        $("steps").innerHTML =
+          s.orders
+            .map(
+              (o) =>
+                "<p>#" +
+                esc(o.order) +
+                " · " +
+                esc(o.steps.join(" → ")) +
+                "<br><code>" +
+                esc((o.traces || []).join(" / ")) +
+                "</code></p>",
+            )
+            .join("") || "No tool calls yet.";
+      if (page === 5) {
+        $("key").value = key;
+        $("url").textContent = location.origin + "/v1/chat/completions";
+        $("balance").textContent =
+          "Team spend " +
+          inr(s.spent.money) +
+          " · " +
+          (s.spent.tokens || 0) +
+          " tokens";
+        $("settings").innerHTML = Object.entries(s.config)
+          .map(
+            ([k, v]) =>
+              "<label>" +
+              k.replaceAll("_", " ") +
+              "</label>" +
+              (k === "policy"
+                ? '<select id="fpolicy">' +
+                  ["cheapest", "fastest", "quality"]
+                    .map(
+                      (p) =>
+                        "<option " +
+                        (p === v ? "selected" : "") +
+                        ">" +
+                        p +
+                        "</option>",
+                    )
+                    .join("") +
+                  "</select>"
+                : '<input id="f' +
+                  k +
+                  '" value="' +
+                  esc(k === "quality" ? JSON.stringify(v) : v) +
+                  '">'),
+          )
+          .join("");
+      }
+    }
+    async function refresh() {
+      state = await api("state");
+      draw();
+    }
+    async function use(k) {
+      key = k;
+      sessionStorage.relay = k;
+      await refresh();
+    }
+    async function fresh() {
+      await use((await api("eval/team", {})).api_key);
+      go(0);
+    }
+    async function connect() {
+      await use($("key").value);
+    }
+    async function copyKey() {
+      await navigator.clipboard.writeText(key);
+      $("notice").textContent = "Key copied";
+    }
+    async function rotate() {
+      await use((await api("rotate", {})).api_key);
+    }
+    async function save() {
+      let c = {};
+      for (let k in state.config) {
+        let v = $("f" + k).value;
+        c[k] =
+          k === "quality"
+            ? JSON.parse(v)
+            : k === "blocked_topics"
+              ? v
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : k === "policy"
+                ? v
+                : Number(v);
+      }
+      await api("settings", c);
+      await refresh();
+      $("notice").textContent = "Policy saved";
+    }
+    async function chat() {
+      let msg = $("msg").value;
+      if ($("template").checked)
+        msg = state.prompts[state.active - 1].replace("{input}", msg);
+      let headers = {
+        Authorization: "Bearer " + key,
+        "Content-Type": "application/json",
+      };
+      if ($("chaos").value)
+        headers["X-Tomato-Chaos"] = "fail-provider=" + $("chaos").value;
+      $("response").textContent = "";
+      $("detail").textContent = "Connecting…";
+      let r = await fetch("/v1/chat/completions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: $("model").value,
+          stream: true,
+          messages: [{ role: "user", content: msg }],
+        }),
+      });
+      if (!r.ok) {
+        $("detail").textContent = "HTTP " + r.status;
+        throw Error((await r.json()).error.message);
+      }
+      let reader = r.body.pipeThrough(new TextDecoderStream()).getReader(),
+        buf = "";
+      while (true) {
+        let { done, value } = await reader.read();
+        if (done) break;
+        buf += value;
+        let events = buf.split("\n\n");
+        buf = events.pop();
+        for (let event of events) {
+          if (!event.startsWith("data: {")) continue;
+          let x = JSON.parse(event.slice(6));
+          $("response").textContent +=
+            x.choices?.[0]?.delta?.content || x.error?.message || "";
+        }
+      }
+      $("detail").textContent =
+        (r.headers.get("x-relay-provider") || "Cache") +
+        " · " +
+        r.headers.get("x-relay-trace");
+      await new Promise((r) => setTimeout(r, 250));
+      await refresh();
+    }
+    async function resolveOrder(confirm) {
+      let o = await api("resolve", { order_id: $("order").value, confirm });
+      $("answer").textContent = o.answer;
+      $("confirmBtn").hidden = !o.eligible;
+      await refresh();
+    }
+    async function add() {
+      await api("prompts", { text: $("draft").value });
+      await refresh();
+    }
+    async function promote(v) {
+      await api("promote/" + v, {});
+      await refresh();
+    }
+    async function run() {
+      let prev = state.runs[0]?.ts;
+      await api("runs", {
+        versions: $("vs").value.split(",").map(Number),
+        dataset: $("dataset")
+          .value.trim()
+          .split("\n")
+          .map((s) => {
+            let [input, expected] = s.split("|").map((x) => x.trim());
+            return { input, expected };
+          }),
+      });
+      $("job").textContent = "Running…";
+      for (let i = 0; i < 180; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        await refresh();
+        if (state.runs[0]?.ts !== prev) {
+          $("job").textContent = "Complete";
+          return;
+        }
+      }
+      $("job").textContent = "Check results later";
+    }
+    async function boot() {
+      go(0);
+      info = await api("info");
+      $("mode").textContent = info.demo
+        ? "Local fixtures · no live AI"
+        : "Live providers";
+      if (info.demo) $("mode").classList.add("warn");
+      for (let n of Object.keys(info.models))
+        for (let id of ["chaos", "model"]) $(id).add(new Option(n, n));
+      if (key) {
+        try {
+          await refresh();
+          return;
+        } catch {}
+      }
+      if (info.hooks) await fresh();
+      else {
+        go(5);
+        $("notice").textContent = "Enter a team key to continue";
+      }
+    }
+    boot();
+  </script>
+  <script>
+    let admin = document.createElement("article");
+    admin.innerHTML =
+      '<h2>Spend by team</h2><input id="adminSecret" type="password" placeholder="Operator key" autocomplete="off"><button class="soft" id="report">Load report</button><div id="bill"></div>';
+    document.querySelectorAll("section")[5].append(admin);
+    $("report").onclick = async () => {
+      let r = await fetch("/api/admin/spend", {
+        headers: { Authorization: "Bearer " + $("adminSecret").value },
+      });
+      $("adminSecret").value = "";
+      if (!r.ok) throw Error("Operator access required");
+      $("bill").innerHTML = table(
+        ["Team", "INR", "Tokens"],
+        (await r.json()).map((x) => [esc(x.team), x.inr, x.tokens]),
+      );
+    };
+  </script>
+</html>

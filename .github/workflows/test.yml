@@ -1,0 +1,26 @@
+name: Relay contracts
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DEMO: "1"
+      EVAL_HOOKS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt openai
+      - run: |
+          bash local.sh &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS localhost:8000/api/info
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS localhost:8100/openapi.json >/dev/null
+          python test_wire.py
+          python test_relay.py

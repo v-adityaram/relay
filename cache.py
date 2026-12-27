@@ -1,0 +1,100 @@
+import asyncio
+import json
+import math
+import re
+
+from common import db, demo, digest, encode
+
+
+def eligible(body):
+    m = body["messages"]
+    if (
+        len(m) != 1
+        or m[0].get("role") != "user"
+        or set(body)
+        - {
+            "messages",
+            "model",
+            "stream",
+            "stream_options",
+            "temperature",
+            "max_tokens",
+            "max_completion_tokens",
+        }
+    ):
+        return False
+    s = m[0]["content"]
+    return (
+        isinstance(s, str)
+        and len(s) < 400
+        and not re.search(
+            r"\d|\[|\b(my|me|i|mine|today|now|status|account|not|never|no|latest|current|tomorrow|yesterday)\b",
+            s,
+            re.I,
+        )
+    )
+
+
+def embed(s):
+    if demo:
+        s = re.sub("rules", "policy", s.lower())
+        words = set(re.findall("[a-z]+", s)) - set(
+            "what is the can you explain your a".split()
+        )
+        indices = {int(digest(w), 16) % 512 for w in words}
+        return [int(i in indices) for i in range(512)]
+
+    return next(model().embed([s])).tolist()
+
+
+from functools import lru_cache
+
+
+@lru_cache(1)
+def model():
+    from fastembed import TextEmbedding
+
+    return TextEmbedding("BAAI/bge-small-en-v1.5", threads=1)
+
+
+async def lookup(t, b, c):
+    s = b["messages"][0]["content"]
+    about = {
+        k: v for k, v in b.items() if k not in ["messages", "stream", "stream_options"]
+    }
+    key = "cache:" + t + ":" + digest(encode([about, c]))
+    v = await asyncio.to_thread(embed, s)
+    # Require matching policy subject in addition to cosine for paraphrases.
+    subjects = lambda x: set(
+        re.findall(
+            r"\b(refund|delivery|shipping|cancellation|return|exchange|payment|policy|rules|fee|window)\b",
+            x.lower().replace("rules", "policy"),
+        )
+    )
+    for item in await db.lrange(key, 0, 63):
+        expires, q, w, res = json.loads(item)
+        if expires < __import__("time").time():
+            continue
+        sim = sum(a * z for a, z in zip(v, w)) / max(
+            1e-9, math.hypot(*v) * math.hypot(*w)
+        )
+        if s == q or (
+            subjects(s) - {"policy"}
+            and subjects(s) == subjects(q)
+            and sim >= c["threshold"]
+        ):
+            return None, res
+    return (key, s, v), None
+
+
+async def save(slot, res, ttl):
+    import time
+
+    key, q, v = slot
+    await (
+        db.pipeline()
+        .lpush(key, encode([time.time() + ttl, q, v, res]))
+        .ltrim(key, 0, 63)
+        .expire(key, ttl)
+        .execute()
+    )

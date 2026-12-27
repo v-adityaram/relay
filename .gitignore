@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Relay local state and credentials
+.env*
+!.env.example
+*.db*
+*.rdb
+.venv/
+__pycache__/
+*.pem
+*.key
+.ruff_cache/
