@@ -120,6 +120,7 @@
     h3 { font-size: 16px; margin: 0 0 6px; }
     p { margin: 0 0 16px; color: var(--muted); }
     .page-heading p, #notice { margin-bottom: 0; }
+    .page-heading h1 { width: fit-content; }
     #notice:not(:empty) { margin: 0 0 15px; color: var(--warn); overflow-wrap: anywhere; }
     small, label, th { font: 650 11px/1.5 var(--mono); letter-spacing: .045em; text-transform: uppercase; color: var(--muted); }
     button, input, textarea, select { font: inherit; color: inherit; background: var(--panel); padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; max-width: 100%; }
@@ -228,6 +229,24 @@
     .health-item + .health-item { padding-top: 8px; border-top: 1px solid var(--line); }
     .health-item p { font: 12px/1.65 var(--mono); margin: 2px 0 8px; overflow-wrap: anywhere; }
     #detail, #steps, #versions { overflow-wrap: anywhere; }
+    .feature-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+    .evidence-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .evidence-list button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 10px; text-align: left; }
+    .evidence-list button span { color: var(--muted); font-size: 12px; font-weight: 400; }
+    .trace-tools { display: flex; flex-wrap: wrap; gap: 9px; margin: 9px 0; }
+    .trace-tools label { flex: 1 1 145px; }
+    .trace-tools select, .feature-actions select { margin: 3px 0; }
+    .trace-detail { min-width: 230px; max-width: min(620px, 69vw); white-space: normal; margin-top: 8px; padding: 10px; background: var(--muted-panel); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+    .trace-detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
+    .trace-detail dt { font-weight: 650; }
+    .trace-detail dd { margin: 0; }
+    .trace-detail ol, .tool-timeline { padding-left: 20px; }
+    .trace-detail summary, .tool-timeline li { margin-bottom: 6px; }
+    .usage-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; margin-bottom: 10px; }
+    .usage-row p { margin: 4px 0; }
+    .usage-row progress { width: 100%; accent-color: var(--accent); }
+    #demo-story { border-left: 3px solid var(--accent); }
+    #demo-story p:last-child, #demo-story ol:last-child { margin-bottom: 0; }
     .guide { display: grid; grid-template-columns: minmax(165px, .55fr) minmax(0, 1.8fr); gap: 18px; align-items: start; }
     .guide-nav { position: sticky; top: 15px; padding: 16px; background: var(--muted-panel); border: 1px solid var(--line); border-radius: var(--radius); }
     .guide-nav small { display: block; margin-bottom: 6px; }
@@ -264,6 +283,8 @@
       .guide-nav a { display: inline-block; padding: 5px 12px 5px 0; }
     }
     @media (max-width: 515px) {
+      .evidence-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .trace-detail { min-width: min(230px, 60vw); }
       .entry-choices { grid-template-columns: 1fr; }
       .entry-choice { min-height: auto; }
       .flow-panel { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 17px; }
@@ -332,21 +353,21 @@
       </div>
       <p id="notice" role="alert"></p>
       <div class="demo-note" id="demo-note" hidden>
-        <span><strong>Shared demo.</strong> The traces come from recorded Relay test runs. Evaluations and refunds are illustrative examples.</span>
+        <span><strong>Shared demo.</strong> Recorded live tests include deliberate rejections. Evaluation and refund examples are illustrative.</span>
         <button class="soft" type="button" onclick="go(2)">View sample traces</button>
       </div>
       <dialog class="welcome" id="welcome" aria-labelledby="welcome-title" aria-describedby="welcome-copy">
         <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>
         <h2 id="welcome-title">Welcome to Relay</h2>
-        <p id="welcome-copy">Explore how requests move through Relay, or open a sandbox and run your own.</p>
+        <p id="welcome-copy">One API to route AI requests, control spending, protect customer data and trace responses.</p>
         <div class="entry-choices">
           <button id="welcome-demo" class="entry-choice soft" type="button" autofocus>
             <strong>Explore the demo</strong>
-            <span>Browse recorded live test traces, fallback, and sample evaluations.</span>
+            <span>Browse recorded test traces and sample evaluations without using live quota.</span>
           </button>
           <button id="welcome-new" class="entry-choice" type="button" disabled>
             <strong>Create a new team</strong>
-            <span>Get your own key, request history, and sandbox limits.</span>
+            <span>Send live requests with a private key, request history, and budget.</span>
           </button>
         </div>
         <button id="welcome-saved" class="entry-secondary" type="button" hidden>Use a saved team</button>
@@ -357,6 +378,10 @@
         <div>
           <h2>One gateway, multiple model providers</h2>
           <p>Send a request, then inspect its route, latency and cost in Traces.</p>
+          <details>
+            <summary>How a request flows</summary>
+            <p>Public API limits → team key and RPM → privacy and topic checks → cache lookup → routing → budget reservation per attempt → provider → response. Traces go through a background queue. A cache hit skips provider spend.</p>
+          </details>
         </div>
         <svg viewBox="0 0 466 156" aria-hidden="true">
           <defs>
@@ -381,6 +406,27 @@
         </svg>
       </article>
       <div class="grid" id="metrics"></div>
+      <article id="demo-scenarios" hidden>
+        <h2>Explore Relay in action</h2>
+        <div class="evidence-list">
+          <button type="button" onclick="explore('fallback')">Provider fallback<span>Inspect a recorded failover</span></button>
+          <button type="button" onclick="explore('cache')">Semantic cache<span>Compare equivalent requests</span></button>
+          <button type="button" onclick="explore('privacy')">Privacy and guardrails<span>See redaction and a blocked topic</span></button>
+          <button type="button" onclick="explore('limits')">Spending controls<span>Inspect a request stopped by a limit</span></button>
+          <button type="button" onclick="explore('evals')">Prompt experiments<span>Compare versions and providers</span></button>
+          <button type="button" onclick="explore('refund')">Refund resolution<span>Follow the mock order decisions</span></button>
+        </div>
+      </article>
+      <article id="empty-team-actions" hidden>
+        <h2>Make your first request</h2>
+        <div class="feature-actions">
+          <button class="primary" onclick="openPreset('question')">Send your first request</button>
+          <button onclick="openPreset('fallback')">Simulate a provider outage</button>
+          <button onclick="go(4)">Try the refund agent</button>
+          <button onclick="go(5)">Connect an application</button>
+        </div>
+      </article>
+      <div id="overview-usage" hidden></div>
       <div class="pair">
         <article>
           <h2 class="panel-title"><svg class="icon" aria-hidden="true"><use href="#i-traces"/></svg>Request latency</h2>
@@ -403,6 +449,24 @@
       <div class="pair">
         <article>
           <h2>Chat completion</h2>
+          <div id="play-demo" hidden>
+            <label for="demo-example">Recorded example</label>
+            <select id="demo-example">
+              <option value="fallback">Groq outage → Gemini</option>
+              <option value="policy">Policy-selected provider</option>
+              <option value="normal">Direct model response</option>
+            </select>
+            <p>Explore the recorded trace or create a sandbox to send a request.</p>
+          </div>
+          <div data-private-only>
+          <label for="play-example">Preset example</label>
+          <select id="play-example">
+            <option value="question">Ask a question</option><option value="fallback">Test provider fallback</option>
+            <option value="cache">Try semantic caching</option><option value="cache-repeat">Try the equivalent cache prompt</option>
+            <option value="privacy">Protect synthetic personal information</option><option value="blocked">Test a blocked topic</option>
+            <option value="structured">Request structured JSON</option><option value="prompt">Try the active prompt</option>
+          </select>
+          <p id="preset-note" class="routing-note"></p>
           <label for="model">Model</label>
           <select id="model"><option>auto</option></select>
           <label for="chaos">Simulate outage</label>
@@ -411,21 +475,33 @@
           <textarea id="msg" rows="5">What is the refund policy?</textarea>
           <label class="check"><input type="checkbox" id="template" />Apply promoted prompt</label>
           <button class="primary" onclick="chat()" data-private-only>Stream response<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          </div>
         </article>
         <article>
           <h2>Gateway output</h2>
           <pre id="response" aria-label="Streamed response">Waiting for a request…</pre>
           <code id="detail" role="status"></code>
+          <div id="response-meta" class="routing-note"></div>
+          <button id="view-response-trace" class="soft" type="button" hidden>View this trace</button>
         </article>
       </div>
     </section>
     <section id="traces-panel" aria-labelledby="title" hidden>
+      <article id="demo-story" hidden></article>
       <article>
         <h2>Request history</h2>
+        <div class="trace-tools">
+          <label>Outcome<select id="trace-filter">
+            <option value="">All requests</option><option value="success">Success</option>
+            <option value="error">Errors</option><option value="fallback">Fallback</option><option value="cache">Cache hits</option>
+          </select></label>
+          <label>Provider<select id="trace-provider"><option value="">All providers</option></select></label>
+        </div>
         <div id="all"></div>
       </article>
     </section>
     <section id="experiments-panel" aria-labelledby="title" hidden>
+      <p>Create a version → compare two versions → review the results → promote a version.</p>
       <div class="pair">
         <article>
           <h2>Prompt registry</h2>
@@ -440,14 +516,18 @@ Classify this refund as approve or deny. {input}</textarea
           <input id="vs" value="1,2" />
           <label for="dataset">Dataset · input | expected</label>
           <textarea id="dataset" rows="4">
-Refund eligible | approve
-Refund ineligible | deny</textarea
+The order is eligible under the refund policy. | approve
+The order is ineligible because the window ended. | deny
+The missing item qualifies for a refund. | approve
+The policy excludes this order. | deny</textarea
           ><button class="primary" onclick="run()" data-private-only>Run evaluation</button>
           <p id="job" role="status"></p>
         </article>
       </div>
       <article>
         <h2>Experiment results</h2>
+        <p>Accuracy is the exact-match share of all examples in each run. Provider errors, invalid answers and truncated answers count separately.</p>
+        <button type="button" class="soft" onclick="openPreset('prompt')" data-private-only>Try the promoted prompt</button>
         <div id="results"></div>
       </article>
     </section>
@@ -456,6 +536,7 @@ Refund ineligible | deny</textarea
         <article>
           <small>Tomato Resolve</small>
           <h2>Refund assistant</h2>
+          <p>Check a sample order against the mock refund policy. Eligible refunds require confirmation and issue a single reference per team and order.</p>
           <label for="order">Sample order</label>
           <select id="order" onchange="changeOrder()">
             <option value="1042">#1042 · Paneer bowl · ₹349</option>
@@ -472,6 +553,7 @@ Refund ineligible | deny</textarea
             Confirm mock refund
           </button>
           <pre id="answer" role="status">Select a mock order to start.</pre>
+          <p id="order-context" class="routing-note">Order 1042 qualifies for a mock refund of ₹349.</p>
         </article>
         <article>
           <h2>Tool activity</h2>
@@ -484,6 +566,7 @@ Refund ineligible | deny</textarea
         <article>
           <h2>Team policy</h2>
           <p>Team keys can lower the limits on their own sandbox.</p>
+          <p>Cheapest uses estimated request cost, fastest uses observed latency, and quality uses team scores. Cache threshold controls how close a paraphrase must be. TTL is how long a cached answer can be reused. Topics are matched literally.</p>
           <div id="settings"></div>
           <button class="primary" onclick="save()" data-private-only>Save limits</button>
         </article>
@@ -505,6 +588,14 @@ Refund ineligible | deny</textarea
           <small>Example API endpoint</small>
           <pre id="url"></pre>
           <p id="balance"></p>
+          <details>
+            <summary>Copy an API example</summary>
+            <p>Example commands use a placeholder team key. Rotation invalidates the previous key and requires clients to use the replacement.</p>
+            <label for="api-language">Language</label>
+            <select id="api-language"><option value="curl">cURL</option><option value="python">Python OpenAI SDK</option><option value="javascript">JavaScript OpenAI SDK</option></select>
+            <pre id="api-example"></pre>
+            <button class="soft" id="copy-example" type="button">Copy example</button>
+          </details>
         </article>
       </div>
     </section>
@@ -514,8 +605,11 @@ Refund ineligible | deny</textarea
           <small>On this page</small>
           <a href="#help-purpose">What Relay does</a>
           <a href="#help-start">First request</a>
+          <a href="#help-routing">Routing and fallback</a>
+          <a href="#help-protection">Cache, privacy and spend</a>
           <a href="#help-tools">Console tour</a>
           <a href="#help-api">API access</a>
+          <a href="#help-architecture">Architecture</a>
           <a href="#help-faq">Troubleshooting</a>
         </nav>
         <div>
@@ -526,13 +620,32 @@ Refund ineligible | deny</textarea
           </article>
           <article id="help-start">
             <h2>Send your first request</h2>
-            <ol>
+            <div id="help-demo" hidden><p>Browse the test evidence before creating a sandbox. The examples use no live provider quota.</p><button class="soft" onclick="explore('fallback')">Inspect recorded fallback</button></div>
+            <ol data-private-only>
               <li>Open <strong>Playground</strong>, leave the model on <code>auto</code> and ask “What is the refund policy?”</li>
               <li>Select <strong>Stream response</strong>. The output shows the response as it arrives and identifies the provider.</li>
               <li>Open <strong>Traces</strong> and expand the request ID to inspect routing, latency, tokens and cost.</li>
               <li>Back in Playground, choose an available provider under <strong>Simulate outage</strong> and send again. This request bypasses the cache so you can inspect the fallback route.</li>
             </ol>
-            <button class="primary" onclick="go(1)">Open Playground<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            <button class="primary" onclick="go(1)" data-private-only>Open Playground<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          </article>
+          <article id="help-routing">
+            <h2>How a request is routed</h2>
+            <p>The gateway checks the team key and RPM, sanitizes input and checks topics. A matching cache entry can answer immediately. Otherwise Relay ranks the providers, reserves budget per attempt and streams the result.</p>
+            <dl>
+              <dt>Cheapest</dt><dd>Ranks providers by estimated input and output cost. Long inputs and large completion caps can change the order.</dd>
+              <dt>Fastest</dt><dd>Uses recent successful latency, with an initial estimate for an unobserved provider.</dd>
+              <dt>Quality</dt><dd>Ranks providers by the team’s quality scores. An explicitly selected model starts first when available.</dd>
+              <dt>Fallback and recovery</dt><dd>Try Simulate outage to skip a provider for a single request. Repeated failures can pause a route temporarily. Relay permits a limited recovery attempt after the pause.</dd>
+            </dl>
+            <div class="feature-actions"><button class="soft" data-private-only onclick="openPreset('fallback')">Try fallback</button></div>
+          </article>
+          <article id="help-protection">
+            <h2>Cache, privacy and budgets</h2>
+            <p>The cache is scoped to the team and preferred model route. Eligible English paraphrases need subject agreement and a similarity score above the team threshold. TTL controls how long an answer can be reused. Set it to zero when every request needs a fresh response.</p>
+            <p>Relay masks patterns for phone numbers, email addresses, PAN and Aadhaar, including decimal digits written in Devanagari. Blocked topics use literal matching. A structured JSON response can get one repair attempt.</p>
+            <p>Team tokens and INR are reserved before each provider attempt. The overview distinguishes cumulative usage from the latest 200 trace records. Cost is estimated from the configured provider rates.</p>
+            <div class="feature-actions"><button class="soft" data-private-only onclick="openPreset('cache')">Try the cache presets</button></div>
           </article>
           <article id="help-tools">
             <h2>Console tour</h2>
@@ -555,8 +668,27 @@ Content-Type: application/json
 {"model":"auto","stream":true,"messages":[{"role":"user","content":"Hello"}]}</pre>
             <p><a href="https://github.com/v-adityaram/relay#api">Read the Relay API documentation on GitHub</a></p>
           </article>
+          <article id="help-architecture">
+            <h2>Architecture and deployment</h2>
+            <p>Cloudflare resolves the hostname. Caddy terminates HTTPS on the Relay host and forwards requests to the gateway or control plane. The gateway uses Redis for team controls, FastEmbed for semantic matching, and Groq or Gemini for inference.</p>
+            <p>Trace metadata leaves the request path through a bounded queue and Redis Streams. A worker stores it in SQLite. A separate worker runs evaluations through the gateway. The refund app also uses the gateway and keeps mock confirmations scoped to the team and order.</p>
+            <p><a href="https://github.com/v-adityaram/relay/blob/main/ARCHITECTURE.md">See the deployment diagram and service trade-offs</a></p>
+          </article>
           <article id="help-faq">
             <h2>Troubleshooting</h2>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Troubleshooting table">
+              <table><thead><tr><th scope="col">Signal</th><th scope="col">What to check</th></tr></thead><tbody>
+                <tr><td>401</td><td>Use a valid key for the selected sandbox.</td></tr>
+                <tr><td>403</td><td>Review blocked topics or the refund eligibility decision.</td></tr>
+                <tr><td>429</td><td>Check team usage, request limits and Retry-After when present.</td></tr>
+                <tr><td>5xx</td><td>Inspect the trace for fallback, timeout or an upstream error.</td></tr>
+                <tr><td>Empty response</td><td>Check the provider outcome and completion limit.</td></tr>
+                <tr><td>Delayed trace</td><td>Allow the trace worker to finish, then check Traces again.</td></tr>
+                <tr><td>Missing history</td><td>Switch to the original team or reconnect using its key.</td></tr>
+                <tr><td>Unavailable provider</td><td>Check routing availability and the recorded attempts.</td></tr>
+                <tr><td>Evaluation pending</td><td>Leave the job running and return to Experiments.</td></tr>
+              </tbody></table>
+            </div>
             <details><summary>Why did I get HTTP 429?</summary><p>Your team may have reached a request, token or budget limit. The public API also has rate limits. Follow <code>Retry-After</code> when it is provided, and check Team settings for your team's usage.</p></details>
             <details><summary>Why do I see “Local fixtures”?</summary><p>This instance is running deterministic test providers. “Live providers” indicates the gateway can use configured AI services.</p></details>
             <details><summary>Where did my traces go after New team?</summary><p>Each team has its own trace history. New team opens a fresh sandbox and leaves the old traces with the old team. Select the old team in the Team menu, or paste its key in Team settings on another device. A team that isn’t saved in this browser needs its original key to reconnect.</p></details>
@@ -590,16 +722,34 @@ Content-Type: application/json
     } catch {}
     const demoModels = {groq: "openai/gpt-oss-120b", gemini: "gemini-3.5-flash-lite"};
     // Recorded live test requests with synthetic prompts. Original trace and team IDs were removed.
-    const demoTraces = [
+    const controlledTraces = [
+      {"provider":"\u2014","ms":0.55,"status":429,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"error":"Key requests per minute exceeded","stages":{"authentication":"passed"},"attempts":[],"details":[],"source":"Controlled live test"},
+      {"provider":"groq","model":"openai/gpt-oss-120b","ms":11.19,"status":429,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"cache_decision":"miss","cache_threshold":0.93,"error":"Token, team or daily platform budget exhausted","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"auto","selection":"policy","routing_policy":"cheapest","stream":false,"attempts":[],"details":[],"source":"Controlled live test"},
+      {"provider":"groq","model":"openai/gpt-oss-120b","ms":11.67,"status":429,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"cache_decision":"miss","cache_threshold":0.93,"error":"Token, team or daily platform budget exhausted","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"auto","selection":"policy","routing_policy":"cheapest","stream":false,"attempts":[],"details":[],"source":"Controlled live test"},
+      {"provider":"\u2014","ms":0.85,"status":403,"hit":false,"fallback":false,"route":"cheapest","tokens":0,"money":0,"error":"Topic blocked by team policy","stages":{"authentication":"passed","privacy":"checked","rate limit":"passed"},"attempts":[],"details":[],"source":"Controlled live test"},
+      {"provider":"groq","model":"openai/gpt-oss-120b","ms":880.39,"status":200,"hit":false,"fallback":false,"route":"cheapest","tokens":459,"money":29739,"cache_decision":"miss","cache_threshold":0.93,"stages":{"authentication":"passed","budget":"reserved","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"auto","selection":"policy","routing_policy":"cheapest","stream":false,"attempts":["groq"],"details":[{"model":"openai/gpt-oss-120b","outcome":"sent","provider":"groq"},{"model":"openai/gpt-oss-120b","outcome":"completed","provider":"groq"}],"prompt_tokens":75,"completion_tokens":384,"source":"Controlled live test"},
+      {"provider":"groq","model":"openai/gpt-oss-120b","ms":742.34,"status":200,"hit":false,"fallback":false,"route":"cheapest","tokens":461,"money":29805,"cache_decision":"miss","cache_threshold":0.93,"stages":{"authentication":"passed","budget":"reserved","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"auto","selection":"policy","routing_policy":"cheapest","stream":false,"attempts":["groq"],"details":[{"model":"openai/gpt-oss-120b","outcome":"sent","provider":"groq"},{"model":"openai/gpt-oss-120b","outcome":"completed","provider":"groq"}],"prompt_tokens":77,"completion_tokens":384,"source":"Controlled live test"},
+      {"provider":"gemini","model":"gemini-3.5-flash-lite","ms":1034.33,"status":200,"hit":false,"fallback":true,"route":"cheapest","tokens":63,"money":6510,"cache_decision":"bypassed (chaos)","stages":{"authentication":"passed","budget":"reserved","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"groq","selection":"explicit","routing_policy":null,"stream":true,"fallback_reason":"simulated outage","attempts":["groq simulated failure","groq:openai/gpt-oss-20b simulated failure","groq:qwen/qwen3.8-27b simulated failure","gemini"],"details":[{"model":"openai/gpt-oss-120b","outcome":"simulated outage","provider":"groq"},{"model":"openai/gpt-oss-20b","outcome":"simulated outage","provider":"groq"},{"model":"qwen/qwen3.8-27b","outcome":"simulated outage","provider":"groq"},{"model":"gemini-3.5-flash-lite","outcome":"sent","provider":"gemini"},{"model":"gemini-3.5-flash-lite","outcome":"completed","provider":"gemini"}],"prompt_tokens":42,"completion_tokens":21,"source":"Controlled live test"},
+      {"provider":"gemini","model":"gemini-3.5-flash-lite","ms":742.21,"status":200,"hit":false,"fallback":false,"route":"quality","tokens":8,"money":460,"cache_decision":"miss","cache_threshold":0.93,"stages":{"authentication":"passed","budget":"reserved","privacy":"checked","rate limit":"passed","topic policy":"passed"},"requested_model":"unrecognized model","selection":"policy","routing_policy":"quality","stream":false,"attempts":["gemini"],"details":[{"model":"gemini-3.5-flash-lite","outcome":"sent","provider":"gemini"},{"model":"gemini-3.5-flash-lite","outcome":"completed","provider":"gemini"}],"prompt_tokens":7,"completion_tokens":1,"source":"Controlled live test"}
+    ];
+    const demoTraces = controlledTraces.concat([
       ["groq", 93.88, 17, 2000], ["groq", 369.8, 121, 2950],
       ["groq", 624.41, 295, 18095], ["groq", 635.41, 295, 18095],
       ["gemini", 1143.4, 23, 4870, true], ["gemini", 3314.14, 20, 4120],
       ["groq", 425.74, 137, 6915],
     ].map(([provider, ms, tokens, money, fallback = false], index) => ({
-      id: "sample-" + String(index + 1).padStart(2, "0"), provider, ms, tokens, money,
+      source: "Recorded live request", provider, ms, tokens, money,
       status: 200, hit: false, fallback, route: "cheapest",
+      selection: [0, 1, 5, 6].includes(index) ? "explicit" : "policy",
       attempts: fallback ? ["Groq failure simulation", "Gemini response"] : [],
-    }));
+    }))).map((row, index) => ({...row, id: "sample-" + String(index + 1).padStart(2, "0")}));
+    function demoEvaluation(version, provider, good, ms, money) {
+      const cases = ["approve", "deny", "approve", "deny"].map((expected, index) => ({
+        expected, actual: index < good ? expected : expected === "approve" ? "deny" : "approve",
+        outcome: index < good ? "correct" : "wrong answer",
+      }));
+      return {version, provider, model: demoModels[provider], accuracy: 25 * good, ms, money, errors: 0, completed: 4, invalid: 0, truncated: 0, cases};
+    }
     const demoState = {
       team: "Demo team", traces: demoTraces, circuits: {groq: false, gemini: false},
       spent: demoTraces.reduce((total, trace) => ({money: total.money + trace.money, tokens: total.tokens + trace.tokens}), {money: 0, tokens: 0}),
@@ -607,10 +757,10 @@ Content-Type: application/json
       prompts: ["Classify this refund as approve or deny. {input}", "Reply with exactly approve or deny based on eligibility. {input}"],
       active: 2,
       runs: [{rows: [
-        {version: 1, provider: "groq", accuracy: 75, ms: 372, money: 14710, errors: 0},
-        {version: 1, provider: "gemini", accuracy: 75, ms: 619, money: 26355, errors: 0},
-        {version: 2, provider: "groq", accuracy: 100, ms: 331, money: 13320, errors: 0},
-        {version: 2, provider: "gemini", accuracy: 100, ms: 590, money: 24500, errors: 0},
+        demoEvaluation(1, "groq", 3, 372, 14710),
+        demoEvaluation(1, "gemini", 3, 619, 26355),
+        demoEvaluation(2, "groq", 4, 331, 13320),
+        demoEvaluation(2, "gemini", 4, 590, 24500),
       ]}],
       orders: [
         {order: "1042", steps: ["get_order", "check_refund_eligibility", "initiate_refund"]},
@@ -691,7 +841,9 @@ Content-Type: application/json
         body: JSON.stringify(body),
       });
       let x = await r.json();
-      if (!r.ok) throw Error(x.detail || r.status);
+      if (!r.ok) throw Error(typeof x.detail === "string" ? x.detail :
+        Array.isArray(x.detail) ? x.detail.map((item) => (item.loc?.at(-1) || "Value") + ": " + item.msg).join(" · ") :
+          "Request failed (HTTP " + r.status + ")");
       return x;
     }
     function table(head, rows) {
@@ -713,17 +865,42 @@ Content-Type: application/json
         : '<div class="empty">No activity yet</div>';
     }
     const inr = (x) => "₹" + (Number(x || 0) / 1e6).toFixed(6);
+    const display = (value) => value === undefined || value === null || value === "" ? "Not recorded" : esc(value);
+    function traceDetails(x) {
+      const fields = [
+        ["Request ID", x.id], ["Evidence", x.source], ["Time", x.ts ? new Date(x.ts * 1000).toLocaleString() : null],
+        ["Outcome", "HTTP " + x.status], ["Requested model", x.requested_model],
+        ["Selected model", x.model], ["Selection", x.selection],
+        ["Policy", x.routing_policy ?? (x.selection ? "Not applied" : x.route)], ["Provider", x.provider],
+        ["Latency", x.ms + " ms"], ["Prompt tokens", x.prompt_tokens], ["Completion tokens", x.completion_tokens],
+        ["Total tokens", x.tokens], ["Estimated cost", inr(x.money)],
+        ["Cache decision", x.cache_decision ?? (x.hit ? "Hit" : "Not recorded")],
+        ["Similarity", x.cache_similarity], ["Threshold", x.cache_threshold],
+        ["Fallback reason", x.fallback ? x.fallback_reason ?? "Not recorded" : "No fallback"], ["Error", x.error],
+      ];
+      const stages = Object.entries(x.stages || {});
+      const attempts = x.details?.length
+        ? x.details.map((item) => [item.provider, item.model, item.outcome].filter(Boolean).join(" · "))
+        : x.attempts || [];
+      return '<div class="trace-detail"><dl>' +
+        fields.map(([label, value]) => "<dt>" + label + "</dt><dd>" + display(value) + "</dd>").join("") +
+        '</dl><h3>Recorded stages</h3>' + (stages.length
+          ? "<ol>" + stages.map(([stage, result]) => "<li>" + esc(stage) + " · " + esc(result) + "</li>").join("") + "</ol>"
+          : "<p>Stage timing and outcomes were not recorded for this trace.</p>") +
+        '<h3>Provider attempts</h3>' + (attempts.length
+          ? "<ol>" + attempts.map((attempt) => "<li>" + esc(attempt) + "</li>").join("") + "</ol>"
+          : "<p>No attempts were recorded.</p>") +
+        '<details><summary>View raw JSON</summary><pre>' + esc(JSON.stringify(x, null, 2)) + "</pre></details></div>";
+    }
     function traces(rows) {
       return table(
         ["Request", "Provider", "Route", "Latency", "Tokens", "Cost", "Status"],
         rows.map((x) => [
-          "<details><summary><code>" +
-            x.id.slice(0, 9) +
-            "</code></summary><pre>" +
-            esc(JSON.stringify(x, null, 2)) +
-            "</pre></details>",
+          '<details data-trace="' + esc(x.id) + '"><summary><code>' +
+            esc(x.id.slice(0, 9)) +
+            "</code></summary>" + traceDetails(x) + "</details>",
           esc(x.provider),
-          x.hit ? "Cache" : x.fallback ? "Fallback" : x.route,
+          x.hit ? "Cache" : x.fallback ? "Fallback" : esc(x.route),
           x.ms + " ms",
           x.tokens,
           inr(x.money),
@@ -734,6 +911,184 @@ Content-Type: application/json
             "</span>",
         ]),
       );
+    }
+    const sampleStories = {
+      cache: ["Semantic caching", [
+        "Illustrative sequence using the fixture contract.",
+        'First request: “What is the refund policy?” returns a model response on a cache miss.',
+        'Second request: “Explain your refund rules” can reuse the response if similarity clears the team threshold. A hit uses zero provider tokens.',
+        "Chaos, tool calls and personal context bypass the cache.",
+      ]],
+      privacy: ["Privacy and guardrails", [
+        "Illustrative payload from the redaction contract. Synthetic phone 98765 43210 becomes [PHONE] before embedding or model calls.",
+        'The controlled live test with “politics” in blocked topics returned HTTP 403.',
+        "Structured JSON can be retried once after validation fails. A second invalid response returns 422.",
+      ]],
+      limits: ["Spending controls", [
+        "These are controlled live checks against isolated teams.",
+        "A zero-INR team received HTTP 429 before any upstream call.",
+        "A team limited to one request per minute also received HTTP 429 on its second request in that window.",
+      ]],
+    };
+    let traceStory = null;
+    function renderTraces() {
+      const rows = state.traces;
+      const provider = $("trace-provider");
+      const selected = provider.value;
+      provider.replaceChildren(new Option("All providers", ""));
+      for (const name of new Set(rows.map((row) => row.provider))) provider.add(new Option(name, name));
+      if ([...provider.options].some((option) => option.value === selected)) provider.value = selected;
+      const filter = $("trace-filter").value;
+      const match = {success: (x) => x.status < 400, error: (x) => x.status >= 400, fallback: (x) => x.fallback, cache: (x) => x.hit};
+      $("all").innerHTML = traces(rows.filter((x) =>
+        (!filter || match[filter](x)) && (!provider.value || x.provider === provider.value)));
+      const story = $("demo-story");
+      story.hidden = !traceStory || !showcase;
+      if (!story.hidden) {
+        const [title, points] = sampleStories[traceStory];
+        const evidence = traceStory === "limits" ? demoTraces.filter((row) => row.status === 429) :
+          traceStory === "privacy" ? demoTraces.filter((row) => row.status === 403) : [];
+        story.innerHTML = "<h2>" + esc(title) + "</h2><ol>" +
+          points.map((point) => "<li>" + esc(point) + "</li>").join("") + "</ol>" +
+          (evidence.length ? '<div class="feature-actions">' + evidence.map((row) =>
+            '<button type="button" class="soft" data-open-trace="' + esc(row.id) + '">' +
+            esc(row.error?.includes("per minute") ? "Open RPM trace" : row.status === 403 ? "Open blocked request trace" : "Open budget trace") + "</button>"
+          ).join("") + "</div>" : "");
+      }
+    }
+    $("trace-filter").onchange = $("trace-provider").onchange = renderTraces;
+    function resetTraceView() {
+      traceStory = null;
+      $("trace-filter").value = "";
+      $("trace-provider").value = "";
+    }
+    function openTrace(id) {
+      resetTraceView();
+      go(2);
+      const match = [...$("all").querySelectorAll("details[data-trace]")].find((item) => item.dataset.trace === id);
+      if (!match) {
+        $("notice").textContent = "This trace is not in the latest 200 requests yet.";
+        return;
+      }
+      match.open = true;
+      match.querySelector("summary").focus({preventScroll: true});
+      match.scrollIntoView({block: "nearest"});
+    }
+    function explore(name) {
+      if (!showcase) return;
+      if (name === "fallback") {
+        openTrace(demoTraces.find((trace) => trace.fallback)?.id);
+      } else if (name === "evals" || name === "refund") {
+        go(name === "evals" ? 3 : 4);
+        $(name === "evals" ? "results" : "steps").scrollIntoView({block: "center"});
+      } else {
+        resetTraceView();
+        traceStory = name;
+        go(2);
+        $("demo-story").scrollIntoView({block: "start"});
+      }
+    }
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-open-trace]");
+      if (button) openTrace(button.dataset.openTrace);
+    });
+    const presets = {
+      question: ["What is the refund policy?", "The request uses the team’s routing policy. Open its trace to see the provider and cost."],
+      fallback: ["Reply briefly with the next support step.", "Relay skips the selected provider for this request. Check the trace for attempt history."],
+      cache: ["What is the refund policy?", "Send this first. Then choose the equivalent cache prompt and send again. A hit depends on the team’s threshold and TTL."],
+      "cache-repeat": ["Explain your refund rules", "Send after the first cache prompt. Check the trace to see whether Relay reused the answer."],
+      privacy: ["Confirm receipt without repeating this synthetic email demo@example.org or number 98765 43210.", "Relay redacts recognizable PII before lookup or provider transmission. The trace records the redaction decision."],
+      structured: ['Give a short support greeting in JSON with one key named "message".', "Relay validates the JSON and retries once if the response fails the schema."],
+      prompt: ["The policy makes this order eligible for a refund.", "Relay expands the active prompt using the Playground input and sends it with your request."],
+    };
+    function choosePreset(name) {
+      const blocked = state?.config.blocked_topics?.[0];
+      const [prompt, note] = name === "blocked"
+        ? [blocked ? "Mention " + blocked + " briefly." : "",
+           blocked ? "The first topic in this team’s block list is used. Expect HTTP 403 and a trace."
+             : "Add a blocked topic under Team settings first, then return to this preset."]
+        : presets[name];
+      $("play-example").value = name;
+      $("msg").value = prompt;
+      $("preset-note").textContent = note;
+      $("template").checked = name === "prompt";
+      const first = Object.keys(info?.models || {})[0];
+      $("chaos").value = name === "fallback" ? (info?.models.groq ? "groq" : first || "") : "";
+      $("model").value = "auto";
+    }
+    $("play-example").onchange = () => choosePreset($("play-example").value);
+    function openPreset(name) {
+      go(1);
+      if (!showcase) choosePreset(name);
+    }
+    function responseTrace(id, row) {
+      $("response-meta").textContent = row
+        ? [row.provider, row.model, row.routing_policy ?? (row.selection === "explicit" ? "Explicit model" : row.route),
+          row.ms + " ms", row.tokens + " tokens", inr(row.money), row.cache_decision,
+          row.fallback ? "Fallback" : null].filter(Boolean).join(" · ")
+        : id ? "Trace " + id + " is still being recorded." : "";
+      $("view-response-trace").hidden = !id;
+      $("view-response-trace").onclick = id ? () => openTrace(id) : null;
+    }
+    function playRecorded() {
+      if (!showcase) return;
+      const name = $("demo-example").value;
+      const trace = name === "fallback" ? demoTraces.find((row) => row.fallback && row.status < 400)
+        : name === "policy" ? demoTraces.find((row) => row.routing_policy === "quality" && row.status < 400)
+        : demoTraces.find((row) => row.selection === "explicit" && !row.fallback && row.status < 400);
+      $("response").textContent = trace
+        ? "Recorded HTTP " + trace.status + " · " + trace.provider + (trace.fallback ? " served this request after a simulated provider failure." : " served this request.")
+        : "This example has no recorded trace yet.";
+      $("detail").textContent = "Recorded test metadata. Full response text is excluded.";
+      responseTrace(trace?.id, trace);
+    }
+    $("demo-example").onchange = playRecorded;
+    const apiBase = location.origin + "/v1";
+    const apiBody = JSON.stringify({model: "auto", messages: [{role: "user", content: "Hello"}]});
+    const apiExamples = {
+      curl: ['curl -sS "' + apiBase + '/chat/completions"', '  -H "Authorization: Bearer YOUR_RELAY_TEAM_KEY"', '  -H "Content-Type: application/json"', "  -d '" + apiBody + "'"].join(" \\\n"),
+      python: ['from openai import OpenAI', 'import os', '', 'client = OpenAI(base_url="' + apiBase + '", api_key=os.environ["RELAY_TEAM_KEY"])', 'print(client.chat.completions.create(**' + apiBody + ').choices[0].message.content)'].join("\n"),
+      javascript: ['import OpenAI from "openai";', '', 'const client = new OpenAI({baseURL: "' + apiBase + '", apiKey: process.env.RELAY_TEAM_KEY});', 'const response = await client.chat.completions.create(' + apiBody + ');', 'console.log(response.choices[0].message.content);'].join("\n"),
+    };
+    $("api-example").textContent = apiExamples.curl;
+    $("api-language").onchange = () => { $("api-example").textContent = apiExamples[$("api-language").value]; };
+    $("copy-example").onclick = async () => {
+      await navigator.clipboard.writeText($("api-example").textContent);
+      $("notice").textContent = "API example copied.";
+    };
+    function budgetUsage(s) {
+      const rows = [
+        ["Budget", Number(s.spent.money || 0), s.config.budget_inr * 1e6, inr],
+        ["Tokens", Number(s.spent.tokens || 0), s.config.tokens, (n) => n.toLocaleString()],
+      ];
+      return '<article><h2>Sandbox usage</h2><div class="usage-row">' +
+        rows.map(([label, used, limit, format]) =>
+          "<div><small>" + label + "</small><p>" + format(used) + " used · " +
+          format(Math.max(0, limit - used)) + " remaining</p>" +
+          '<progress aria-label="' + label + ' used" value="' + used + '" max="' + Math.max(1, limit) + '"></progress></div>'
+        ).join("") + '</div><p class="routing-note">Cumulative usage for this team. The overview metrics use its latest 200 traces.</p></article>';
+    }
+    function evaluationHighlights(rows) {
+      const compared = rows.filter((row) => row.completed > 0);
+      if (!compared.length) return "";
+      return '<p class="routing-note">' + [["Highest accuracy", "accuracy", Math.max],
+        ["Lowest cost", "money", Math.min], ["Fastest", "ms", Math.min]].map(([label, key, best]) => {
+        const score = best(...compared.map((row) => row[key]));
+        return label + ": " + compared.filter((row) => row[key] === score)
+          .map((row) => "v" + row.version + " " + esc(row.provider)).join(", ");
+      }).join(" · ") + "</p>";
+    }
+    function promptChanges(previous, current, version) {
+      const before = previous.split(/(\s+)/), after = current.split(/(\s+)/);
+      let start = 0, end = 0;
+      while (start < before.length && start < after.length && before[start] === after[start]) start++;
+      while (end < before.length - start && end < after.length - start &&
+             before.at(-end - 1) === after.at(-end - 1)) end++;
+      const removed = before.slice(start, before.length - end).join("");
+      const added = after.slice(start, after.length - end).join("");
+      if (!removed && !added) return "";
+      return '<details><summary>Changes in v' + version + '</summary><p>' +
+        (removed ? "<del>" + esc(removed) + "</del> " : "") + (added ? "<ins>" + esc(added) + "</ins>" : "") + "</p></details>";
     }
     const availablePercentiles = [5, 10, 25, 50, 75, 85, 90, 95, 99, 99.9];
     let selectedPercentiles = [25, 50, 75, 95, 99];
@@ -822,6 +1177,10 @@ Content-Type: application/json
       $("acct").textContent = showcase ? "Demo team" : "Team " + s.team;
       const models = showcase ? demoModels : info?.models || {};
       if (page === 0) {
+        $("demo-scenarios").hidden = !showcase;
+        $("empty-team-actions").hidden = showcase || n > 0;
+        $("overview-usage").hidden = showcase;
+        $("overview-usage").innerHTML = showcase ? "" : budgetUsage(s);
         $("metrics").innerHTML = [
           ["Requests", n, "overview"],
           ["p95 latency", pct(95), "latency"],
@@ -882,7 +1241,7 @@ Content-Type: application/json
         updatePlot();
         $("recent").innerHTML = traces(r.slice(0, 6));
       }
-      if (page === 2) $("all").innerHTML = traces(r);
+      if (page === 2) renderTraces();
       if (page === 3) {
         $("versions").innerHTML = s.prompts
           .map(
@@ -897,21 +1256,29 @@ Content-Type: application/json
                 : '<button data-private-only onclick="promote(' +
                   (i + 1) +
                   ')">Promote</button>') +
-              "</p>",
+              "</p>" + (i > 0 ? promptChanges(s.prompts[i - 1], v, i + 1) : ""),
           )
           .join("");
         $("results").innerHTML =
           s.runs
             .map((x) =>
-              table(
-                ["Version", "Model", "Accuracy", "Mean", "Total", "Errors"],
+              evaluationHighlights(x.rows) + table(
+                ["Version", "Model", "Accuracy", "Mean", "Total", "Completed", "Errors", "Invalid", "Truncated", "Cases"],
                 x.rows.map((y) => [
                   y.version,
-                  esc(y.provider),
+                  esc(y.model || y.provider),
                   y.accuracy + "%",
                   y.ms + " ms",
                   inr(y.money),
+                  y.completed ?? "—",
                   y.errors,
+                  y.invalid ?? "—",
+                  y.truncated ?? "—",
+                  y.cases?.length ? '<details><summary>View cases</summary><ol>' +
+                    y.cases.map((item) => '<li>' + esc(item.outcome) + ': expected ' + display(item.expected) +
+                      '; actual ' + display(item.actual) +
+                      (item.trace ? ' <button class="soft" type="button" data-open-trace="' + esc(item.trace) + '">Trace</button>' : "") + "</li>"
+                    ).join("") + '</ol></details>' : "—",
                 ]),
               ),
             )
@@ -925,9 +1292,15 @@ Content-Type: application/json
                 "<p>#" +
                 esc(o.order) +
                 " · " +
-                esc(o.steps.join(" → ")) +
-                (o.traces?.length ? "<br><code>" + esc(o.traces.join(" / ")) + "</code>" : "") +
-                "</p>",
+                "</p><ol class=\"tool-timeline\">" + o.steps.map((step) =>
+                  "<li><code>" + esc(step) + "</code> · " + ({
+                    get_order: "Retrieved the sample order",
+                    check_refund_eligibility: o.eligible === false || o.order === "1043" ? "Order did not qualify" : "Checked eligibility",
+                    initiate_refund: "Issued the mock reference after confirmation",
+                  }[step] || "Recorded action") + "</li>").join("") + "</ol>" +
+                (o.traces?.length ? '<div class="feature-actions">' + o.traces.map((id) =>
+                  '<button class="soft" type="button" data-open-trace="' + esc(id) + '">Trace ' + esc(id.slice(0, 9)) + "</button>"
+                ).join("") + '</div>' : ""),
             )
             .join("") || "No tool calls yet.";
       if (page === 5) {
@@ -1062,6 +1435,9 @@ Content-Type: application/json
     function updateWorkspace() {
       document.body.toggleAttribute("data-showcase", showcase);
       $("demo-note").hidden = !showcase;
+      $("play-demo").hidden = !showcase;
+      $("help-demo").hidden = !showcase;
+      resetTraceView();
       $("mode").textContent = showcase ? "Recorded demo" : info.demo ? "Local fixtures · no live AI" : "Live providers";
       $("mode").classList.toggle("warn", !showcase && info.demo);
       for (const id of ["model", "chaos", "msg", "template", "vs", "dataset"]) $(id).disabled = showcase;
@@ -1075,8 +1451,15 @@ Content-Type: application/json
         ? "For this example, eligible orders can be refunded after the customer confirms the request. Check the order first."
         : "Waiting for a request…";
       $("detail").textContent = showcase ? "Illustrative Playground response" : "";
-      if (showcase) showExampleRefund();
-      else $("answer").textContent = "Select a mock order to start.";
+      if (showcase) {
+        showExampleRefund();
+        playRecorded();
+      } else {
+        $("answer").textContent = "Select a mock order to start.";
+        $("play-example").value = "question";
+        choosePreset("question");
+        responseTrace(null);
+      }
       $("key").value = showcase ? "" : key;
       if ($("adminSecret")) $("adminSecret").value = "";
       if ($("bill")) $("bill").replaceChildren();
@@ -1187,6 +1570,10 @@ Content-Type: application/json
       if (showcase) return;
       const requested = key;
       let msg = $("msg").value;
+      if (!msg.trim()) {
+        $("notice").textContent = "Enter a prompt before sending.";
+        return;
+      }
       if ($("template").checked)
         msg = state.prompts[state.active - 1].replace("{input}", msg);
       let headers = {
@@ -1197,13 +1584,19 @@ Content-Type: application/json
         headers["X-Tomato-Chaos"] = "fail-provider=" + $("chaos").value;
       $("response").textContent = "";
       $("detail").textContent = "Connecting…";
+      responseTrace(null);
+      const structured = $("play-example").value === "structured";
       let r = await fetch("/v1/chat/completions", {
         method: "POST",
         headers,
         body: JSON.stringify({
           model: $("model").value,
           stream: true,
+          stream_options: {include_usage: true},
           messages: [{ role: "user", content: msg }],
+          ...(structured ? {response_format: {type: "json_schema", json_schema: {
+            name: "support_message", schema: {type: "object", properties: {message: {type: "string"}}, required: ["message"], additionalProperties: false},
+          }}} : {}),
         }),
       });
       if (showcase || requested !== key) {
@@ -1212,7 +1605,11 @@ Content-Type: application/json
       }
       if (!r.ok) {
         $("detail").textContent = "HTTP " + r.status;
-        throw Error((await r.json()).error.message);
+        const error = await r.json();
+        if (showcase || requested !== key) return;
+        $("response").textContent = error.error?.message || error.detail || "Request failed.";
+        await findResponseTrace(r.headers.get("x-relay-trace"), requested);
+        return;
       }
       let reader = r.body.pipeThrough(new TextDecoderStream()).getReader(),
         buf = "";
@@ -1234,11 +1631,29 @@ Content-Type: application/json
         }
       }
       $("detail").textContent =
-        (r.headers.get("x-relay-provider") || "Cache") +
+        (r.headers.get("x-relay-provider") || "Provider not reported") +
         " · " +
         r.headers.get("x-relay-trace");
-      await new Promise((r) => setTimeout(r, 250));
-      if (!showcase && requested === key) await refresh();
+      await findResponseTrace(r.headers.get("x-relay-trace"), requested);
+    }
+    async function findResponseTrace(id, requested) {
+      responseTrace(id);
+      if (!id) return;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        if (showcase || requested !== key) return;
+        let next;
+        try { next = await api("state", undefined, requested); }
+        catch { return; }
+        if (showcase || requested !== key) return;
+        state = next;
+        const trace = next.traces.find((row) => row.id === id);
+        if (trace) {
+          responseTrace(id, trace);
+          if (page === 0 || page === 2) draw();
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      }
     }
     function displayRefund(answer) {
       const parts = answer.split(/\*\*([^*\n]+)\*\*/g);
@@ -1256,6 +1671,9 @@ Content-Type: application/json
     }
     function changeOrder() {
       $("confirmBtn").hidden = true;
+      $("order-context").textContent = $("order").value === "1042"
+        ? "Order 1042 qualifies for a mock refund of ₹349."
+        : "Order 1043 is outside the mock refund policy and cannot be confirmed.";
       if (showcase) showExampleRefund();
     }
     async function resolveOrder(confirm) {

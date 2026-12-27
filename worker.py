@@ -99,6 +99,7 @@ async def evaluate(t, run):
                     dict(
                         version=v,
                         provider=n,
+                        model=providers[n][2],
                         accuracy=round(good * 100 / len(times)),
                         ms=round(statistics.mean(times), 2),
                         money=money,

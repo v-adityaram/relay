@@ -25,6 +25,8 @@ jobs:
           python test_wire.py
           python test_groq_chain.py
           python test_relay.py
+      - name: Measure application-level SSE overhead with a timed upstream
+        run: python benchmark_gateway.py
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 10
