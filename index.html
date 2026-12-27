@@ -142,6 +142,11 @@
     hr { border: 0; border-top: 1px solid var(--line); }
     .empty { display: grid; place-items: center; gap: 8px; min-height: 88px; padding: 15px; text-align: center; color: var(--muted); }
     .percentiles { display: flex; gap: 5px 12px; flex-wrap: wrap; }
+    .percentile-picker { margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .percentile-picker summary { width: fit-content; padding: 4px 0; color: var(--accent); font-weight: 650; }
+    .percentile-options { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
+    .percentile-options label { display: flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+    .percentile-options input { width: auto; margin: 0; accent-color: var(--accent); }
     .latency-plot {
       position: relative;
       display: flex;
@@ -151,6 +156,7 @@
       background: repeating-linear-gradient(to top, transparent 0 25px, var(--line) 25px 26px);
     }
     .latency-bar {
+      position: relative;
       flex: 1 0 0;
       min-width: 0;
       display: grid;
@@ -162,18 +168,20 @@
     }
     .latency-bar::before {
       content: "";
-      width: min(10px, max(2px, 61%));
+      width: min(38px, 56%);
       height: var(--bar-height);
       border-radius: 3px 3px 0 0;
       background: var(--accent);
     }
+    .latency-bar span { position: absolute; top: calc(100% + 2px); font: 650 11px/1.8 var(--mono); color: var(--muted); }
+    .latency-bar.is-active span { color: var(--accent); }
     .latency-bar.is-active { background: var(--accent-soft); }
     .latency-bar.is-active::before { outline: 1px solid var(--accent); }
     .latency-bar:focus-visible { outline-offset: -2px; }
     .latency-tooltip {
       position: absolute;
       z-index: 2;
-      top: 100%;
+      top: calc(100% + 24px);
       width: max-content;
       max-width: 100%;
       padding: 8px 11px;
@@ -185,7 +193,7 @@
     .latency-tooltip strong { display: block; font: 700 15px/1.4 var(--mono); color: var(--accent); }
     .latency-tooltip span { font: 11px/1.4 var(--mono); color: var(--muted); }
     .latency-note, .routing-note { font-size: 12px; margin: 8px 0 0; }
-    .latency-note { min-height: 45px; }
+    .latency-note { min-height: 45px; margin-top: 28px; }
     .latency-plot:has(.is-active) + .latency-note { color: transparent; }
     .health-item + .health-item { padding-top: 8px; border-top: 1px solid var(--line); }
     .health-item p { font: 12px/1.65 var(--mono); margin: 2px 0 8px; overflow-wrap: anywhere; }
@@ -461,7 +469,8 @@ Refund ineligible | deny</textarea
           <article id="help-tools">
             <h2>Console tour</h2>
             <dl>
-              <dt>Overview and Traces</dt><dd>Check the team's recent request volume, p95 latency and errors. Expand a trace to see whether the gateway used a provider, fallback or the cache.</dd>
+              <dt>Overview and Traces</dt><dd>Compare latency percentiles across the team's latest 200 requests. P50 is the median. P95 is the latency at or below which at least 95% of the sample finished. Use “Choose percentiles” to compare other cutoffs, or open a trace for one request’s exact latency, provider and route.</dd>
+              <dt>Provider health</dt><dd><strong>Routing allowed</strong> means Relay can send requests to the provider. <strong>Temporarily paused</strong> means the circuit breaker is skipping it after repeated failures. Relay allows a limited test request after the pause to check for recovery.</dd>
               <dt>Experiments</dt><dd>Compare two prompt versions on a labeled dataset. Promote a version, then select “Apply promoted prompt” in the Playground to try it.</dd>
               <dt>Refund agent</dt><dd>Check order 1042 for an eligible mock refund or order 1043 for an ineligible example. The confirmation operates on sample orders.</dd>
               <dt>Team settings</dt><dd>Copy or rotate the team key and review sandbox limits, blocked topics and the cache policy.</dd>
@@ -618,26 +627,35 @@ Content-Type: application/json
         ]),
       );
     }
-    function latencyChart(rows) {
-      const samples = rows.slice(0, 50).reverse();
-      if (!samples.length) {
+    const availablePercentiles = [25, 50, 75, 85, 95, 99];
+    const percentileDescriptions = {25: "25th percentile", 50: "Median", 75: "75th percentile", 85: "85th percentile", 95: "95th percentile", 99: "99th percentile"};
+    let selectedPercentiles = [50, 95, 99];
+    try {
+      const saved = JSON.parse(localStorage.getItem("relay-percentiles"));
+      if (Array.isArray(saved)) selectedPercentiles = availablePercentiles.filter((p) => saved.includes(p));
+    } catch {}
+    function latencyChart(latencies, valueAt) {
+      if (!latencies.length) {
         return '<div class="empty"><button onclick="go(1)" class="soft">Send your first request' +
           svgIcon("arrow") + "</button></div>";
       }
-      const maximum = Math.max(1, ...samples.map((sample) => sample.ms));
-      const bars = samples.map((sample, index) => {
-        const ms = Number(sample.ms);
+      if (!selectedPercentiles.length) return '<p class="empty">Choose a percentile to show it here.</p>';
+      const values = selectedPercentiles.map(valueAt);
+      const maximum = Math.max(1, ...values);
+      const bars = selectedPercentiles.map((percentile, index) => {
+        const ms = values[index];
         const height = Math.max(3, 94 * ms / maximum);
-        const route = sample.hit ? "Cache" : sample.provider + (sample.fallback ? " fallback" : "");
-        const label = "Request " + (index + 1) + " of " + samples.length + " · " + route;
+        const label = "P" + percentile + " · " + percentileDescriptions[percentile];
         return '<button type="button" class="latency-bar" tabindex="' + (index === 0 ? "0" : "-1") +
           '" style="--bar-height:' + height + '%" data-latency="' + ms +
-          '" data-sample="' + esc(label) + '" aria-label="' + esc(label + " · " + ms + " ms") + '"></button>';
+          '" data-sample="' + label + '" aria-label="' + label + " · " + ms + ' ms"><span aria-hidden="true">P' +
+          percentile + '</span></button>';
       }).join("");
-      return '<div class="latency-plot" role="group" aria-label="Latency of the latest ' + samples.length +
-        ' requests, oldest to newest" aria-describedby="latency-note">' + bars +
+      const sample = latencies.length + (latencies.length === 1 ? " request" : " requests");
+      return '<div class="latency-plot" role="group" aria-label="Latency percentiles for ' + sample +
+        '" aria-describedby="latency-note">' + bars +
         '<div class="latency-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div></div>' +
-        '<p id="latency-note" class="latency-note">One bar per request, oldest to newest. Use ← and → to move between bars.</p>';
+        '<p id="latency-note" class="latency-note">Latest ' + sample + '. Use ← and → to move between bars.</p>';
     }
     function enableLatencyTooltips() {
       const plot = $("chart").querySelector(".latency-plot");
@@ -690,14 +708,15 @@ Content-Type: application/json
         r = s.traces,
         n = r.length,
         d = r.map((x) => x.ms).sort((a, b) => a - b),
-        pct = (p) => (n ? d[Math.ceil(n * p) - 1] + " ms" : "—"),
+        valueAt = (p) => d[Math.ceil(n * p / 100) - 1],
+        pct = (p) => n ? valueAt(p) + " ms" : "—",
         ratio = (k) =>
           n ? Math.round((100 * r.filter(k).length) / n) + "%" : "—";
       $("acct").textContent = "Team " + s.team;
       if (page === 0) {
         $("metrics").innerHTML = [
           ["Requests", n, "overview"],
-          ["p95 latency", pct(0.95), "latency"],
+          ["p95 latency", pct(95), "latency"],
           ["Cache hit rate", ratio((x) => x.hit), "cache"],
           ["Error rate", ratio((x) => x.status >= 400), "alert"],
         ]
@@ -727,16 +746,31 @@ Content-Type: application/json
           )
           .join("") +
           '<p class="routing-note">Relay temporarily skips a provider after repeated failures. Routing allowed means the provider can receive requests.</p>';
+        const pickerWasOpen = $("chart").querySelector(".percentile-picker")?.open;
         $("chart").innerHTML =
           '<div class="row"><div class="percentiles"><small title="Median request latency">p50 · ' +
-          pct(0.5) +
+          pct(50) +
           '</small><small title="95th-percentile request latency">p95 · ' +
-          pct(0.95) +
+          pct(95) +
           "</small></div><small>Spend · " +
           inr(s.spent.money) +
           "</small></div>" +
-          latencyChart(r);
-        enableLatencyTooltips();
+          '<details class="percentile-picker"' + (pickerWasOpen ? " open" : "") +
+          '><summary>Choose percentiles</summary><div class="percentile-options">' +
+          availablePercentiles.map((p) => '<label><input type="checkbox" value="' + p + '"' +
+            (selectedPercentiles.includes(p) ? " checked" : "") + '>P' + p + '</label>').join("") +
+          '</div></details><div id="latency-content"></div>';
+        function updatePlot() {
+          $("latency-content").innerHTML = latencyChart(d, valueAt);
+          enableLatencyTooltips();
+        }
+        const picker = $("chart").querySelector(".percentile-picker");
+        picker.addEventListener("change", () => {
+          selectedPercentiles = [...picker.querySelectorAll("input:checked")].map((input) => Number(input.value));
+          try { localStorage.setItem("relay-percentiles", JSON.stringify(selectedPercentiles)); } catch {}
+          updatePlot();
+        });
+        updatePlot();
         $("recent").innerHTML = traces(r.slice(0, 6));
       }
       if (page === 2) $("all").innerHTML = traces(r);
