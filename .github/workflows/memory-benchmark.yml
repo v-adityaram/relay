@@ -1,0 +1,62 @@
+name: Relay memory benchmark
+on:
+  push:
+    branches: [benchmark/relay-memory-20261227]
+permissions:
+  contents: read
+jobs:
+  memory:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            cap_mib: 640
+            embedding: false
+          - runner: ubuntu-24.04-arm
+            cap_mib: 1536
+            embedding: true
+          - runner: ubuntu-24.04
+            cap_mib: 3328
+            embedding: true
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    env:
+      COMPOSE_FILE: compose.yaml:compose.benchmark.yaml
+      BASE: http://127.0.0.1:18080
+      DIRECT: http://127.0.0.1:18080
+      RELAY_HTTP_PORT: 18080
+      RELAY_HTTPS_PORT: 18443
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt openai
+      - name: Set up the shared memory cap
+        run: |
+          test "$(docker info --format '{{.CgroupDriver}}/{{.CgroupVersion}}')" = systemd/2
+          sudo systemctl start relaybench.slice
+          sudo systemctl set-property --runtime relaybench.slice MemoryAccounting=yes MemoryMax=${{ matrix.cap_mib }}M MemorySwapMax=0
+          cp .env.example .env
+          printf 'services:\n' > compose.benchmark.yaml
+          for service in redis gateway console agent traces evaluations edge; do
+            printf '  %s:\n    cgroup_parent: relaybench.slice\n' "$service" >> compose.benchmark.yaml
+          done
+          docker compose config --quiet
+          docker compose build
+          uname -m
+          free -m
+          docker version --format '{{.Server.Version}}'
+      - name: Run demo measurements
+        run: python benchmark_memory.py
+      - name: Test FastEmbed natively without provider calls
+        if: matrix.embedding
+        run: |
+          LIVE=1 docker compose build gateway
+          docker compose run --rm --no-deps gateway python benchmark_memory.py --embed
+          cat /sys/fs/cgroup/relaybench.slice/memory.peak
+          cat /sys/fs/cgroup/relaybench.slice/memory.events
+      - name: Clean up the isolated CI stack
+        if: always()
+        run: docker compose down
