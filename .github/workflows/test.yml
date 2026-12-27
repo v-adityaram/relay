@@ -45,8 +45,8 @@ jobs:
           docker compose up --build --wait --wait-timeout 150
       - name: Check the public-facing routes and restart persistence
         run: |
-          python test_relay.py
           python test_deployment.py
+          python test_public_rate_limit.py
       - name: Show service state
         if: always()
         run: docker compose ps -a

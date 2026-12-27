@@ -5,7 +5,7 @@ from ipaddress import ip_address
 
 import httpx
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
 
@@ -40,6 +40,25 @@ for _, key in ipairs(KEYS) do
     end
 end
 return 1
+"""
+
+PUBLIC_API_LIMIT = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local cutoff = now - 60000
+for i, key in ipairs(KEYS) do
+    redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
+    local limit = i == 1 and 600 or 25
+    if redis.call('ZCARD', key) >= limit then
+        local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+        return math.max(1, math.ceil((tonumber(oldest[2]) + 60000 - now) / 1000))
+    end
+end
+for _, key in ipairs(KEYS) do
+    redis.call('ZADD', key, now, ARGV[1])
+    redis.call('EXPIRE', key, 61)
+end
+return 0
 """
 
 
@@ -123,6 +142,32 @@ async def info():
 @app.get("/")
 async def index():
     return FileResponse("index.html")
+
+
+@app.get("/_relay/rate-limit", include_in_schema=False)
+async def limit_public_api(req: Request):
+    """Called by the private Caddy authorization handler before forwarding."""
+    if env("TRUST_RELAY_EDGE") != "1":
+        fail(404, "Not found")
+    try:
+        ip = ip_address(req.headers.get("x-real-ip", "")).compressed
+    except ValueError:
+        fail(400, "Invalid client address")
+    try:
+        wait = await asyncio.wait_for(
+            db.eval(PUBLIC_API_LIMIT, 2, "api-limit:all", "api-limit:ip:" + digest(ip), secrets.token_hex(12)),
+            timeout=2,
+        )
+    except (OSError, RedisError):
+        return Response(status_code=503, headers={"Retry-After": "5", "Cache-Control": "no-store"})
+    if wait:
+        return Response(
+            content=encode({"error": "Too many requests. Try again in a moment."}),
+            status_code=429,
+            media_type="application/json",
+            headers={"Retry-After": str(wait), "Cache-Control": "no-store"},
+        )
+    return Response(status_code=204)
 
 
 @app.get("/health")
