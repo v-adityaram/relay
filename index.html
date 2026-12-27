@@ -844,11 +844,29 @@ Content-Type: application/json
         },
         body: JSON.stringify(body),
       });
-      let x = await r.json();
-      if (!r.ok) throw Error(typeof x.detail === "string" ? x.detail :
-        Array.isArray(x.detail) ? x.detail.map((item) => (item.loc?.at(-1) || "Value") + ": " + item.msg).join(" · ") :
-          "Request failed (HTTP " + r.status + ")");
+      let x = await r.json().catch(() => null);
+      if (!r.ok) {
+        const error = Error(typeof x?.detail === "string" ? x.detail :
+          Array.isArray(x?.detail) ? x.detail.map((item) => (item.loc?.at(-1) || "Value") + ": " + item.msg).join(" · ") :
+            r.status === 429 ? "Relay’s public request limit was reached. Try again shortly." :
+              "Request failed (HTTP " + r.status + ")");
+        error.status = r.status;
+        error.retryAfter = Number(r.headers.get("Retry-After"));
+        throw error;
+      }
+      if (!x) throw Error("Relay returned an unreadable response.");
       return x;
+    }
+    async function restoreRead(read) {
+      try {
+        return await read();
+      } catch (error) {
+        if (![429, 503].includes(error.status) || !(error.retryAfter > 0 && error.retryAfter <= 60)) throw error;
+        $("notice").textContent = "Relay is temporarily busy. Reconnecting in " + error.retryAfter + " seconds.";
+        await new Promise((resolve) => setTimeout(resolve, error.retryAfter * 1000 + 200));
+        $("notice").textContent = "";
+        return read();
+      }
     }
     function table(head, rows) {
       return rows.length
@@ -1489,8 +1507,9 @@ Content-Type: application/json
       state = next;
       draw();
     }
-    async function use(k) {
-      const next = await api("state", undefined, k);
+    async function use(k, restore = false) {
+      const load = () => api("state", undefined, k);
+      const next = await (restore ? restoreRead(load) : load());
       key = k;
       sessionStorage.relay = k;
       showcase = false;
@@ -1736,13 +1755,20 @@ Content-Type: application/json
       openDemo(false);
       if (!priorKey && !helpHash() && !sessionStorage.getItem("relay-entry-choice")) welcome.showModal();
       if (helpHash()) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-      info = await api("info");
+      try {
+        info = await restoreRead(() => api("info"));
+      } catch (error) {
+        $("notice").textContent = error.message;
+        $("welcome-error").textContent = error.message;
+        $("welcome-error").hidden = false;
+        return;
+      }
       for (let n of Object.keys(info.models))
         for (let id of ["chaos", "model"]) $(id).add(new Option(n, n));
       $("new-team").disabled = !info.hooks;
       $("welcome-new").disabled = !info.hooks;
       if (priorKey) {
-        const restored = await switchWorkspace(() => use(priorKey));
+        const restored = await switchWorkspace(() => use(priorKey, true));
         if (!restored) $("notice").textContent = "Could not reconnect to the last team. Select it again or paste its key in Team settings.";
       }
     }
