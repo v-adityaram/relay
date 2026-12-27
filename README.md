@@ -8,7 +8,7 @@ The public deployment runs on AWS Lightsail in Mumbai. Caddy serves HTTPS and Do
 
 ## Try it
 
-The console opens on the shared **Demo team** for a new visitor. The traces, comparisons and refund activity in Demo are synthetic and read-only. Choose **New team** when ready to send a real request, then use the **Team** menu to jump back to a sandbox saved in the browser.
+New visitors can choose **Explore the demo** or **Create a new team**. The read-only demo shows recorded live traces from a dedicated test team using synthetic prompts. Evaluation and refund examples are illustrative. Use the **Team** menu to jump back to a sandbox saved in the browser.
 
 1. Open **Playground**. Try a short prompt, then select **Simulate outage → groq** to see an automatic request route to Gemini. That request bypasses the cache. Open **Traces** to see the attempts and outcome.
 2. Try **“What is the refund policy?”** twice with the outage simulator off. An eligible repeat can be served from the team’s semantic cache. Choose **New team** to start with a separate key and cache.

@@ -92,7 +92,22 @@
     .toolbar .pill { white-space: nowrap; }
     #acct { color: var(--muted); font: 11px var(--mono); }
     .team-picker { display: flex; align-items: center; gap: 7px; }
-    .team-picker select { width: auto; max-width: 190px; min-height: 40px; margin: 0; font-size: 13px; }
+    .team-popover { position: relative; }
+    #teams { justify-content: space-between; gap: 12px; }
+    #team-menu { position: absolute; z-index: 4; top: calc(100% + 6px); left: 0; display: grid; gap: 3px; min-width: 196px; max-height: 220px; overflow: auto; padding: 5px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); box-shadow: 0 12px 30px #0002; }
+    #team-menu button { width: 100%; justify-content: start; text-align: left; border-color: transparent; }
+    #team-menu button:hover, #team-menu button[aria-current] { background: var(--accent-soft); color: var(--accent); }
+    #team-menu button:focus-visible { outline-offset: -2px; }
+    #team-menu .team-mark { margin-left: auto; }
+    .welcome { width: min(580px, calc(100% - 30px)); max-height: calc(100dvh - 30px); overflow: auto; padding: clamp(18px, 4vw, 30px); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 22px 75px #0004; }
+    .welcome::backdrop { background: #0b1e17a8; }
+    .welcome h2 { font-size: clamp(24px, 5vw, 34px); margin: 13px 0 7px; }
+    .welcome p { margin: 0 0 18px; }
+    .entry-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .entry-choice { display: flex; flex-direction: column; align-items: start; justify-content: start; padding: 13px; gap: 7px; min-height: 102px; text-align: left; }
+    .entry-choice span { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.45; }
+    .entry-choice.soft span { color: var(--text); }
+    .entry-secondary { margin-top: 12px; }
     .demo-note { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; align-items: center; margin: 0 0 14px; padding: 12px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--muted-panel); color: var(--muted); font-size: 13px; }
     .demo-note strong { color: var(--text); }
     .demo-note button { min-height: 34px; }
@@ -249,6 +264,8 @@
       .guide-nav a { display: inline-block; padding: 5px 12px 5px 0; }
     }
     @media (max-width: 515px) {
+      .entry-choices { grid-template-columns: 1fr; }
+      .entry-choice { min-height: auto; }
       .flow-panel { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 17px; }
       .flow-panel svg { max-height: 128px; }
       .flow-panel h2 { max-width: none; }
@@ -278,6 +295,8 @@
     <symbol id="i-cache" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5Zm0 4 9 5 9-5m-18 4 9 5 9-5"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5m0 4h.01"/></symbol>
     <symbol id="i-network" viewBox="0 0 24 24"><path d="m9 10-3 6m9-6 3 6m-9 2h6"/><circle cx="12" cy="7" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
   </svg>
   <a class="skip" href="#title">Skip to content</a>
   <aside>
@@ -293,8 +312,11 @@
       <header>
         <div class="toolbar">
           <div class="team-picker">
-            <label for="teams">Team</label>
-            <select id="teams" aria-label="Team workspace"><option value="">Demo team</option></select>
+            <small>Team</small>
+            <div class="team-popover">
+              <button id="teams" type="button" aria-expanded="false" aria-controls="team-menu" aria-label="Team workspace: Demo team"><span id="team-label">Demo team</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <div id="team-menu" role="group" aria-label="Switch team" hidden></div>
+            </div>
           </div>
           <span id="mode" class="pill">Connecting</span><span id="acct" hidden></span>
         </div>
@@ -310,9 +332,26 @@
       </div>
       <p id="notice" role="alert"></p>
       <div class="demo-note" id="demo-note" hidden>
-        <span><strong>Shared demo.</strong> Explore sample requests, model comparisons and refund activity. Use New team to run your own requests.</span>
+        <span><strong>Shared demo.</strong> The traces come from recorded Relay test runs. Evaluations and refunds are illustrative examples.</span>
         <button class="soft" type="button" onclick="go(2)">View sample traces</button>
       </div>
+      <dialog class="welcome" id="welcome" aria-labelledby="welcome-title" aria-describedby="welcome-copy">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>
+        <h2 id="welcome-title">Welcome to Relay</h2>
+        <p id="welcome-copy">Explore how requests move through Relay, or open a sandbox and run your own.</p>
+        <div class="entry-choices">
+          <button id="welcome-demo" class="entry-choice soft" type="button" autofocus>
+            <strong>Explore the demo</strong>
+            <span>Browse recorded live test traces, fallback, and sample evaluations.</span>
+          </button>
+          <button id="welcome-new" class="entry-choice" type="button" disabled>
+            <strong>Create a new team</strong>
+            <span>Get your own key, request history, and sandbox limits.</span>
+          </button>
+        </div>
+        <button id="welcome-saved" class="entry-secondary" type="button" hidden>Use a saved team</button>
+        <p id="welcome-error" role="alert" hidden></p>
+      </dialog>
     <section id="overview-panel" aria-labelledby="title">
       <article class="flow-panel">
         <div>
@@ -521,7 +560,7 @@ Content-Type: application/json
             <details><summary>Why did I get HTTP 429?</summary><p>Your team may have reached a request, token or budget limit. The public API also has rate limits. Follow <code>Retry-After</code> when it is provided, and check Team settings for your team's usage.</p></details>
             <details><summary>Why do I see “Local fixtures”?</summary><p>This instance is running deterministic test providers. “Live providers” indicates the gateway can use configured AI services.</p></details>
             <details><summary>Where did my traces go after New team?</summary><p>Each team has its own trace history. New team opens a fresh sandbox and leaves the old traces with the old team. Select the old team in the Team menu, or paste its key in Team settings on another device. A team that isn’t saved in this browser needs its original key to reconnect.</p></details>
-            <details><summary>What is the shared Demo team?</summary><p>It is a read-only example with synthetic traces, evaluation results and mock refund activity. Anyone can select it. Choose New team to run your own requests with a private team key.</p></details>
+            <details><summary>What is the shared Demo team?</summary><p>It is a read-only example with recorded traces from live test requests plus illustrative evaluations and mock refunds. The traces use synthetic prompts and omit the original identifiers. Choose New team to run your own requests with a private team key.</p></details>
           </article>
         </div>
       </div>
@@ -550,18 +589,17 @@ Content-Type: application/json
       ));
     } catch {}
     const demoModels = {groq: "openai/gpt-oss-120b", gemini: "gemini-3.5-flash-lite"};
+    // Recorded live test requests with synthetic prompts. Original trace and team IDs were removed.
     const demoTraces = [
-      ["groq", 296], ["cache", 22], ["gemini", 829, "fallback"], ["groq", 478],
-      ["groq", 192], ["gemini", 1403], ["cache", 19], ["groq", 1355, "error"],
-      ["groq", 367], ["cache", 26], ["gemini", 2111, "fallback"], ["groq", 301],
-    ].map(([provider, ms, outcome], index) => {
-      const hit = provider === "cache";
-      const status = outcome === "error" ? 503 : 200;
-      return {id: "sample-" + String(index + 1).padStart(2, "0"), provider, ms, status,
-        hit, fallback: outcome === "fallback", route: "auto", tokens: hit || status !== 200 ? 0 : 61 + index * 8,
-        money: hit || status !== 200 ? 0 : 6500 + index * 540,
-        attempts: outcome === "fallback" ? ["groq unavailable", "gemini completed"] : []};
-    });
+      ["groq", 93.88, 17, 2000], ["groq", 369.8, 121, 2950],
+      ["groq", 624.41, 295, 18095], ["groq", 635.41, 295, 18095],
+      ["gemini", 1143.4, 23, 4870, true], ["gemini", 3314.14, 20, 4120],
+      ["groq", 425.74, 137, 6915],
+    ].map(([provider, ms, tokens, money, fallback = false], index) => ({
+      id: "sample-" + String(index + 1).padStart(2, "0"), provider, ms, tokens, money,
+      status: 200, hit: false, fallback, route: "cheapest",
+      attempts: fallback ? ["Groq failure simulation", "Gemini response"] : [],
+    }));
     const demoState = {
       team: "Demo team", traces: demoTraces, circuits: {groq: false, gemini: false},
       spent: demoTraces.reduce((total, trace) => ({money: total.money + trace.money, tokens: total.tokens + trace.tokens}), {money: 0, tokens: 0}),
@@ -575,8 +613,8 @@ Content-Type: application/json
         {version: 2, provider: "gemini", accuracy: 100, ms: 590, money: 24500, errors: 0},
       ]}],
       orders: [
-        {order: "1042", steps: ["get_order", "check_refund_eligibility", "initiate_refund"], traces: ["sample-01", "sample-04"]},
-        {order: "1043", steps: ["get_order", "check_refund_eligibility"], traces: ["sample-03", "sample-06"]},
+        {order: "1042", steps: ["get_order", "check_refund_eligibility", "initiate_refund"]},
+        {order: "1043", steps: ["get_order", "check_refund_eligibility"]},
       ],
     };
     const pages = [
@@ -815,7 +853,8 @@ Content-Type: application/json
               "</p></div>",
           )
           .join("") +
-          '<p class="routing-note">Relay temporarily skips a provider after repeated failures. Routing allowed means the provider can receive requests.</p>';
+          '<p class="routing-note">' + (showcase ? "Illustrative status. " : "") +
+          'Relay temporarily skips a provider after repeated failures. Routing allowed means the provider can receive requests.</p>';
         const pickerWasOpen = $("chart").querySelector(".percentile-picker")?.open;
         $("chart").innerHTML =
           '<div class="row"><div class="percentiles"><small title="Median request latency">p50 · ' +
@@ -887,9 +926,8 @@ Content-Type: application/json
                 esc(o.order) +
                 " · " +
                 esc(o.steps.join(" → ")) +
-                "<br><code>" +
-                esc((o.traces || []).join(" / ")) +
-                "</code></p>",
+                (o.traces?.length ? "<br><code>" + esc(o.traces.join(" / ")) + "</code>" : "") +
+                "</p>",
             )
             .join("") || "No tool calls yet.";
       if (page === 5) {
@@ -933,16 +971,98 @@ Content-Type: application/json
     function rememberTeams() {
       try { localStorage.setItem("relay-teams", JSON.stringify([...savedTeams])); } catch {}
     }
-    function teamOptions() {
-      const picker = $("teams");
-      picker.replaceChildren(new Option("Demo team", ""));
-      for (const [team] of savedTeams) picker.add(new Option("Team " + team, team));
-      picker.value = showcase ? "" : state.team;
+    const teamMenu = $("team-menu");
+    const teamTrigger = $("teams");
+    const welcome = $("welcome");
+    function setTeamMenu(open, restoreFocus = false) {
+      teamMenu.hidden = !open;
+      teamTrigger.setAttribute("aria-expanded", String(open));
+      if (open) (teamMenu.querySelector("[aria-current]") || teamMenu.firstElementChild)?.focus();
+      else if (restoreFocus) teamTrigger.focus();
     }
+    teamTrigger.onclick = () => setTeamMenu(teamMenu.hidden, true);
+    teamTrigger.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setTeamMenu(true);
+      }
+    });
+    teamMenu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setTeamMenu(false, true);
+        return;
+      }
+      const options = [...teamMenu.querySelectorAll("button")];
+      const current = options.indexOf(document.activeElement);
+      const index = {ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: options.length - 1}[event.key];
+      if (index === undefined) return;
+      event.preventDefault();
+      options[(index + options.length) % options.length]?.focus();
+    });
+    const teamPopover = teamTrigger.closest(".team-popover");
+    document.addEventListener("pointerdown", (event) => {
+      if (!teamMenu.hidden && !teamPopover.contains(event.target)) setTeamMenu(false);
+    });
+    teamPopover.addEventListener("focusout", (event) => {
+      if (!teamPopover.contains(event.relatedTarget)) setTeamMenu(false);
+    });
+    function teamOptions() {
+      const selected = showcase ? "" : state.team;
+      const label = selected ? "Team " + selected : "Demo team";
+      $("team-label").textContent = label;
+      teamTrigger.setAttribute("aria-label", "Team workspace: " + label);
+      teamMenu.replaceChildren();
+      for (const team of ["", ...savedTeams.keys()]) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.textContent = team ? "Team " + team : "Demo team";
+        if (team === selected) {
+          option.setAttribute("aria-current", "true");
+          const mark = document.createElement("span");
+          mark.className = "team-mark";
+          mark.innerHTML = svgIcon("check");
+          option.append(mark);
+        }
+        option.onclick = async () => {
+          setTeamMenu(false);
+          if (team === selected) {
+            teamTrigger.focus();
+            return;
+          }
+          await switchWorkspace(async () => {
+            if (team) await use(savedTeams.get(team));
+            else openDemo();
+          });
+          teamTrigger.focus();
+        };
+        teamMenu.append(option);
+      }
+      $("welcome-saved").hidden = savedTeams.size === 0;
+    }
+    function dismissWelcome() {
+      sessionStorage.setItem("relay-entry-choice", "1");
+      if (welcome.open) welcome.close();
+    }
+    $("welcome-demo").onclick = () => {
+      dismissWelcome();
+      $("title").focus({preventScroll: true});
+    };
+    $("welcome-saved").onclick = () => {
+      dismissWelcome();
+      setTeamMenu(true);
+    };
+    welcome.addEventListener("cancel", () => { sessionStorage.setItem("relay-entry-choice", "1"); });
+    $("welcome-new").onclick = async () => {
+      if (!await fresh()) {
+        $("welcome-error").textContent = $("notice").textContent;
+        $("welcome-error").hidden = false;
+      }
+    };
     function updateWorkspace() {
       document.body.toggleAttribute("data-showcase", showcase);
       $("demo-note").hidden = !showcase;
-      $("mode").textContent = showcase ? "Sample data" : info.demo ? "Local fixtures · no live AI" : "Live providers";
+      $("mode").textContent = showcase ? "Recorded demo" : info.demo ? "Local fixtures · no live AI" : "Live providers";
       $("mode").classList.toggle("warn", !showcase && info.demo);
       for (const id of ["model", "chaos", "msg", "template", "vs", "dataset"]) $(id).disabled = showcase;
       $("model").selectedIndex = 0;
@@ -954,7 +1074,7 @@ Content-Type: application/json
       $("response").textContent = showcase
         ? "For this example, eligible orders can be refunded after the customer confirms the request. Check the order first."
         : "Waiting for a request…";
-      $("detail").textContent = showcase ? "Example response · groq · sample-01" : "";
+      $("detail").textContent = showcase ? "Illustrative Playground response" : "";
       if (showcase) showExampleRefund();
       else $("answer").textContent = "Select a mock order to start.";
       $("key").value = showcase ? "" : key;
@@ -993,6 +1113,7 @@ Content-Type: application/json
       switching = true;
       $("teams").disabled = true;
       $("new-team").disabled = true;
+      $("welcome-new").disabled = true;
       try {
         $("notice").textContent = "";
         await action();
@@ -1004,19 +1125,14 @@ Content-Type: application/json
         teamOptions();
         $("teams").disabled = false;
         $("new-team").disabled = !info?.hooks;
+        $("welcome-new").disabled = !info?.hooks;
         switching = false;
       }
     }
-    $("teams").onchange = () => {
-      const selected = $("teams").value;
-      return switchWorkspace(async () => {
-        if (selected) await use(savedTeams.get(selected));
-        else openDemo();
-      });
-    };
     async function fresh() {
-      await switchWorkspace(async () => {
+      return switchWorkspace(async () => {
         await use((await api("eval/team", {}, "")).api_key);
+        dismissWelcome();
         go(0);
       });
     }
@@ -1192,11 +1308,13 @@ Content-Type: application/json
       const priorKey = key;
       go(helpHash() ? helpPage : 0, false);
       openDemo(false);
+      if (!priorKey && !helpHash() && !sessionStorage.getItem("relay-entry-choice")) welcome.showModal();
       if (helpHash()) document.getElementById(location.hash.slice(1))?.scrollIntoView();
       info = await api("info");
       for (let n of Object.keys(info.models))
         for (let id of ["chaos", "model"]) $(id).add(new Option(n, n));
       $("new-team").disabled = !info.hooks;
+      $("welcome-new").disabled = !info.hooks;
       if (priorKey) {
         const restored = await switchWorkspace(() => use(priorKey));
         if (!restored) $("notice").textContent = "Could not reconnect to the last team. Select it again or paste its key in Team settings.";
